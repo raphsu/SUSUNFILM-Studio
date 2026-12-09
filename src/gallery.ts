@@ -62,11 +62,14 @@ export class Gallery {
     const cw = this.shots.offsetWidth, ch = this.shots.offsetHeight;  // offsetWidth 不受 transform 影響
     const pw = this.stage.clientWidth, ph = this.stage.clientHeight;
     if (!cw || !ch || !pw || !ph) return;
-    const kw = (pw - this.padX * 2) / cw, kh = (ph - this.padY * 2) / ch;
-    const k = Math.min(this.fitBoth ? Math.min(kw, kh) : kh, 1);
+    const padX = pw <= 820 ? 16 : this.padX;
+    const firstW = (this.shots.firstElementChild as HTMLElement | null)?.offsetWidth || cw;
+    const kw = (pw - padX * 2) / cw, kh = (ph - this.padY * 2) / ch;
+    const cardCap = (pw - padX * 2) / firstW;
+    const k = Math.min(this.fitBoth ? Math.min(kw, kh) : Math.min(kh, cardCap), 1);
     const shown = cw * k;
     this.view.k = k;
-    this.view.x = shown <= pw - this.padX * 2 ? (pw - shown) / 2 : this.padX;
+    this.view.x = shown <= pw - padX * 2 ? (pw - shown) / 2 : padX;
     this.view.y = (ph - ch * k) / 2;
     this.touched = false;
     this.apply();

@@ -267,7 +267,12 @@ export class Editor {
     // 存檔裡的文字 frame 可能只是估值（範本尤其明顯），iOS 端載入後也會重算。
     // 不做這步，選取框就會鬆一圈、吸附也會對到不存在的邊。
     autoFitText(this.ctx, p);
-    this.fitAll();
+    // 手機窄螢幕（≤820px）開啟多頁範本時直接對焦第 1 頁，避免 10 頁縮成 4% 過小難以操作
+    if (this.canvas.clientWidth > 0 && this.canvas.clientWidth <= 820 && p.pageCount > 1) {
+      this.focusPage(0);
+    } else {
+      this.fitAll();
+    }
   }
 
   /** 整台 stage 收進畫面，留一點邊。 */

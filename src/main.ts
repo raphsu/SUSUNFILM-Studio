@@ -2156,8 +2156,10 @@ editor.onContextMenu = (b, at) => {
 function openMenu(items: MenuItem[], at: { x: number; y: number }): void {
   buildMenu(menu, items);
   menu.style.display = "block";
-  menu.style.left = `${Math.min(at.x, window.innerWidth - 210)}px`;
-  menu.style.top = `${Math.min(at.y, window.innerHeight - menu.offsetHeight - 12)}px`;
+  const mw = menu.offsetWidth || 210;
+  const mh = menu.offsetHeight || 200;
+  menu.style.left = `${Math.max(10, Math.min(at.x, window.innerWidth - mw - 10))}px`;
+  menu.style.top = `${Math.max(10, Math.min(at.y, window.innerHeight - mh - 12))}px`;
 }
 
 /** 移到最前／最後。**整個選取一起搬**（多選時只搬一個是 bug），回傳有沒有真的動到。 */
