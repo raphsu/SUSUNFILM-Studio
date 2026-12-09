@@ -10,9 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://raphsu.github.io/SUSUNFILM-Studio/"><strong>🌐 線上直接開啟使用（iPhone / 電腦免安裝）→</strong></a>
+  <a href="https://raphsu.github.io/SUSUNFILM-Studio/"><strong>🌐 線上直接開啟（iPhone / 電腦免安裝）</strong></a>
   &nbsp;｜&nbsp;
-  <a href="https://github.com/raphsu/SUSUNFILM-Studio/releases/latest/download/SUSUNFILM-Studio-windows-x64-setup.exe"><strong>🪟 下載 Windows 安裝檔（.exe）</strong></a>
+  <a href="https://github.com/raphsu/SUSUNFILM-Studio/releases/latest/download/SUSUNFILM-Studio-macOS-arm64.dmg"><strong>🍎 下載 Mac 版（.dmg）</strong></a>
+  &nbsp;｜&nbsp;
+  <a href="https://github.com/raphsu/SUSUNFILM-Studio/releases/latest/download/SUSUNFILM-Studio-windows-x64-setup.exe"><strong>🪟 下載 Windows 版（.exe）</strong></a>
 </p>
 
 <p align="center">
@@ -169,11 +171,13 @@ npm run dev        # 啟動本機工作檯 http://localhost:5173
   ```
 
 ### 3. macOS 原生桌面 App（Apple Silicon）
-```bash
-npm install
-npm run mac:build  # 產出 src-tauri/target/release/bundle/macos/SUSUNFILM Studio.app
-```
-> 編譯完成後直接將 `SUSUNFILM Studio.app` 拖進「應用程式」資料夾即可離線使用，並具備本機系統字型枚舉、AI 去背與影片頁 MP4 匯出能力。
+- **直接下載安裝檔**：[SUSUNFILM-Studio-macOS-arm64.dmg](https://github.com/raphsu/SUSUNFILM-Studio/releases/latest/download/SUSUNFILM-Studio-macOS-arm64.dmg)（打開後將 `SUSUNFILM Studio.app` 拖進「應用程式」資料夾即可離線使用，支援系統字型枚舉、AI 去背與影片頁 MP4 匯出）。
+- **首次開啟提示**：個人版 `.dmg` 尚未購買 Apple Developer 公證簽章，若首次開啟出現安全性提示，請到 **系統設定 → 隱私權與安全性 → 強制打開**（或對 App 按右鍵選擇「打開」）。
+- **在 Mac 本機自行編譯**：
+  ```bash
+  npm install
+  npm run mac:build  # 產出 src-tauri/target/release/bundle/macos/SUSUNFILM Studio.app
+  ```
 
 ### 4. iOS / iPhone 原生 App（Xcode / Capacitor）
 原生 Xcode 專案位於 `ios/App/App.xcodeproj`（Bundle ID：`film.susun.studio`，主畫面名稱：**蘇珊日常**，已內建 1024px Icon 與相簿權限）：
