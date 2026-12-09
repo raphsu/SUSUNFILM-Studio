@@ -15,6 +15,8 @@ export const CHIP = {
   back: '<rect x="3" y="3" width="8.5" height="8.5" rx="1.5"/><path d="M14.5 12v5.2"/><path d="M12.2 14.9l2.3 2.3 2.3-2.3"/>',
   // 續畫：一支筆。選到塗鴉時晶片列第一顆＝直接回去畫那張
   draw: '<path d="M12.2 3.8l4 4L8 16H4v-4z"/><path d="M10.5 5.5l4 4"/>',
+  // 置入／換照片：選到相框時晶片列第一顆＝直接開相簿嵌入這格相框
+  photo: '<rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.3" cy="8.2" r="1.25"/><path d="M3.4 13.6l3.8-2.9 3.4 2.5 2.4-1.7 3.6 2.5"/>',
   check: '<path d="M4.5 10.4l3.6 3.4 7.4-8"/>',
 } as const;
 

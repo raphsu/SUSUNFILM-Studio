@@ -82,7 +82,20 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const title = $<HTMLSpanElement>("#title");
 const meta = $<HTMLSpanElement>("#meta");
 const info = $<HTMLSpanElement>("#info");
+const mobileToast = $<HTMLDivElement>("#mobileToast");
+const slotCta = $<HTMLButtonElement>("#slotCta");
+const contentDoneBar = $<HTMLDivElement>("#contentDoneBar");
 const inApp = isTauri();
+
+let toastTimer = 0;
+function showToast(msg: string, isErr = false): void {
+  meta.textContent = msg;
+  mobileToast.textContent = msg;
+  mobileToast.classList.toggle("err", isErr);
+  mobileToast.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => mobileToast.classList.remove("on"), isErr ? 4000 : 2600);
+}
 
 localizeTitles(); // index.html 寫死的 title="…" 一次翻完（中文語系時等於沒作用）
 
@@ -152,9 +165,19 @@ function buildSelbar(): void {
   selbar.textContent = "";
   // 偏好裡關掉＝整組不出現（動作都還在右鍵選單與檢視器裡，不是把功能拿掉）
   if (!getUIPrefs().selbar || !sel.length || !current) {
-    selbarLive = false; selbar.classList.remove("on"); return;
+    selbarLive = false; selbar.classList.remove("on"); slotCta.classList.remove("on"); return;
   }
   const locked = sel.every((b) => b.locked);
+  // 選到單張圖片／影片框＝第一顆給醒目螢光綠「嵌入／更換照片」，手機與桌機都能一鍵開相簿填圖
+  if (!locked && sel.length === 1 && (sel[0].content.type === "image" || sel[0].content.type === "video")) {
+    const mediaBlk = sel[0];
+    const isEmpty = !sel[0].content.media.assetFileName;
+    selbar.append(selbarButton("photo", isEmpty ? __("嵌入照片") : __("更換照片"), () => {
+      pickMediaForBlock(mediaBlk).catch((x) => {
+        showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true);
+      });
+    }, "primary", false));
+  }
   // 選到一張塗鴉＝第一顆給「續畫」，直接回去畫那張（等同 B 鍵、等同檢視器那顆）。
   // 小高：「繼續畫那個變成一隻小筆 icon，放在選擇塗鴉的時候上面的小按鈕」（2026-09-01）
   if (!locked && sel.length === 1 && sel[0].content.type === "doodle") {
@@ -191,16 +214,21 @@ function buildSelbar(): void {
 /** 定位：直立貼在選取框**右側外面**、頂端對齊（參考影片的擺法）。
  *  右邊擠不下就翻到左側；上下夾在畫布內。 */
 function placeSelbar(): void {
-  if (!selbarLive) return;
+  if (!selbarLive) { slotCta.classList.remove("on"); return; }
   // 行內編輯文字／作畫中都讓位（不動 selbarLive——結束後會重建）
-  if (editor.editingText || editor.doodle) { selbar.classList.remove("on"); return; }
+  if (editor.editingText || editor.doodle) {
+    selbar.classList.remove("on");
+    slotCta.classList.remove("on");
+    return;
+  }
   const r = editor.selectionScreenRect();
-  if (!r) { selbarLive = false; selbar.classList.remove("on"); return; }
+  if (!r) { selbarLive = false; selbar.classList.remove("on"); slotCta.classList.remove("on"); return; }
   const cw = canvasEl.clientWidth, ch = canvasEl.clientHeight;
   // 選取整個滑出可視範圍＝收起來。夾在邊緣的話，那顆垃圾桶會刪掉**看不見的東西**
   // （2026-09-01 發版審查）。回到視野內下一幀自己會再出來。
   if (r.x + r.w < 0 || r.x > cw || r.y + r.h < 0 || r.y > ch) {
     selbar.classList.remove("on");
+    slotCta.classList.remove("on");
     return;
   }
   const bw = selbar.offsetWidth || 32, bh = selbar.offsetHeight || 32;
@@ -214,7 +242,37 @@ function placeSelbar(): void {
   y = Math.max(4, Math.min(y, ch - bh - 4));
   selbar.style.left = `${Math.round(x)}px`;
   selbar.style.top = `${Math.round(y)}px`;
+
+  // 空白相框中央顯示「點此嵌入照片」膠囊（原生 button click → iOS Safari 100% 喚起相簿）
+  const sel = editor.selectionBlocks();
+  const emptySlot = sel.length === 1 && !sel[0].locked
+    && (sel[0].content.type === "image" || sel[0].content.type === "video")
+    && !sel[0].content.media.assetFileName;
+  if (emptySlot) {
+    const cx = Math.max(76, Math.min(cw - 76, r.x + r.w / 2));
+    const cy = Math.max(32, Math.min(ch - 32, r.y + r.h / 2));
+    slotCta.style.left = `${Math.round(cx)}px`;
+    slotCta.style.top = `${Math.round(cy)}px`;
+    slotCta.classList.add("on");
+  } else {
+    slotCta.classList.remove("on");
+  }
 }
+
+slotCta.addEventListener("pointerdown", (e) => e.stopPropagation());
+slotCta.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const sel = editor.getSelected();
+  if (!sel || (sel.content.type !== "image" && sel.content.type !== "video")) return;
+  pickMediaForBlock(sel).catch((x) => {
+    showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true);
+  });
+});
+
+contentDoneBar.addEventListener("pointerdown", (e) => e.stopPropagation());
+$<HTMLButtonElement>("#contentZoomOut").addEventListener("click", () => editor.zoomContent(1 / 1.15));
+$<HTMLButtonElement>("#contentZoomIn").addEventListener("click", () => editor.zoomContent(1.15));
+$<HTMLButtonElement>("#contentDoneBtn").addEventListener("click", () => editor.exitContentMode());
 
 /** 畫布會平移／縮放／拖曳元件，位置每幀都可能變——只有列開著時才跑。 */
 // 偏好當場改當場生效：開＝立刻長出來，關＝立刻收掉
@@ -240,7 +298,7 @@ editor.onCommit = () => {
   commit("drag");
 };
 editor.onFillSlot = (b) => {
-  pickMediaForBlock(b).catch((x) => { meta.textContent = __f("填圖失敗：{msg}", { msg: x.message ?? x }); });
+  pickMediaForBlock(b).catch((x) => { showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true); });
 };
 editor.onTextEdited = () => {
   inspector.show(current, editor.getSelected());   // 檢視器的內容欄同步新文字
@@ -1247,6 +1305,23 @@ async function ensureVariantFor(b: Block, preview = false): Promise<void> {
  *  框上有濾鏡的話，順手把每張的「素材×濾鏡」變體也生好，畫的時候才不會閃佔位框。 */
 async function addCarouselImages(b: Block): Promise<void> {
   if (b.content.type !== "image" || !current) return;
+  const m = b.content.media;
+  if (!inApp) {
+    const files = await pickBrowserImageFiles(true);
+    if (!files.length) return;
+    showToast(`正在載入 ${files.length} 張輪播照片…`);
+    for (const file of files) {
+      const { name, img } = await loadBrowserImageFile(file);
+      const csig = filterSig(m);
+      if (csig) assets.variants.set(`${name}|${csig}`, filteredCanvas(img, csig, filterAssets));
+      m.carouselAssets = [...(m.carouselAssets ?? []), name];
+    }
+    editor.refresh(); scheduleThumbs();
+    inspector.show(current, editor.getSelected());
+    commit("carousel");
+    showToast(__f("輪播共 {n} 張", { n: (m.carouselAssets?.length ?? 0) + 1 }));
+    return;
+  }
   const dir = assetsDir();
   if (!dir) return;
   const picked = await openDialog({
@@ -1257,7 +1332,6 @@ async function addCarouselImages(b: Block): Promise<void> {
   const srcs = typeof picked === "string" ? [picked] : Array.isArray(picked) ? picked : [];
   if (!srcs.length) return;
   rememberDir("media", srcs[0]);
-  const m = b.content.media;
   for (const src of srcs) {
     const name = await invoke<string>("copy_asset", { src, destDir: dir });
     const img = await loadImg(await localUrl(`${dir}/${name}`));
@@ -1276,29 +1350,112 @@ async function addCarouselImages(b: Block): Promise<void> {
   setTimeout(() => { if (meta.textContent?.startsWith(__("輪播共"))) refreshMeta(); }, 2600);
 }
 
-/** 瀏覽器環境選取本機圖片（免 Tauri 即可直接載入、濾鏡、裁切並匯出高解析 PNG）。 */
+/** 追蹤瀏覽器端建立的 blob URL，換專案時一次回收避免 iOS Safari 記憶體累積。 */
+const activeBlobUrls: string[] = [];
+function revokeBrowserBlobUrls(): void {
+  while (activeBlobUrls.length) URL.revokeObjectURL(activeBlobUrls.pop()!);
+}
+
+let cancelPendingPicker: (() => void) | null = null;
+
+/** 瀏覽器環境選取本機圖片（相容 iOS Safari／PWA，並防止取消選檔時殘留舊監聽器）。 */
 function pickBrowserImageFiles(multiple = false): Promise<File[]> {
+  if (cancelPendingPicker) { cancelPendingPicker(); cancelPendingPicker = null; }
   return new Promise((resolve) => {
     const inp = $<HTMLInputElement>("#webFileInput");
     inp.multiple = multiple;
     inp.value = "";
-    const onDone = () => {
-      const files = inp.files ? [...inp.files] : [];
+    let settled = false;
+    const cleanup = () => {
+      inp.removeEventListener("change", onChange);
+      inp.removeEventListener("cancel", onCancel);
+      if (cancelPendingPicker === abort) cancelPendingPicker = null;
+    };
+    const finish = (files: File[]) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       inp.value = "";
       resolve(files);
     };
-    inp.addEventListener("change", onDone, { once: true });
+    const onChange = () => finish(inp.files ? [...inp.files] : []);
+    const onCancel = () => finish([]);
+    const abort = () => finish([]);
+    cancelPendingPicker = abort;
+    inp.addEventListener("change", onChange);
+    inp.addEventListener("cancel", onCancel);
     inp.click();
   });
 }
 
+/**
+ * 瀏覽器載入本機照片：
+ * - 自動將 iPhone 12MP–48MP 超大圖安全縮放至長邊 2400px（仍高於 4:5 2× 匯出需求），
+ *   避免 iOS Safari 多張大圖同時進 Canvas 時爆記憶體（OOM 變白／無反應）。
+ * - 支援 createImageBitmap 正確套用手機拍攝 EXIF 旋轉方向，並回傳標準 HTMLImageElement。
+ */
 async function loadBrowserImageFile(file: File): Promise<{ name: string; img: HTMLImageElement }> {
-  const url = URL.createObjectURL(file);
-  const img = await loadImg(url);
+  const MAX_EDGE = 2400;
+  let img: HTMLImageElement;
+  const rawUrl = URL.createObjectURL(file);
+  try {
+    const loaded = await loadImg(rawUrl);
+    if (loaded.decode) await loaded.decode().catch(() => {});
+    const nw = loaded.naturalWidth || loaded.width;
+    const nh = loaded.naturalHeight || loaded.height;
+    if (nw > MAX_EDGE || nh > MAX_EDGE) {
+      const ratio = Math.min(MAX_EDGE / nw, MAX_EDGE / nh);
+      const tw = Math.max(1, Math.round(nw * ratio));
+      const th = Math.max(1, Math.round(nh * ratio));
+      const c = document.createElement("canvas");
+      c.width = tw; c.height = th;
+      const g = c.getContext("2d");
+      if (g) {
+        g.imageSmoothingEnabled = true;
+        g.imageSmoothingQuality = "high";
+        g.drawImage(loaded, 0, 0, tw, th);
+        const keepAlpha = file.type === "image/png" || file.type === "image/webp";
+        const blob = await new Promise<Blob | null>((ok) =>
+          c.toBlob(ok, keepAlpha ? "image/png" : "image/jpeg", 0.92));
+        if (blob) {
+          URL.revokeObjectURL(rawUrl);
+          const scaledUrl = URL.createObjectURL(blob);
+          activeBlobUrls.push(scaledUrl);
+          img = await loadImg(scaledUrl);
+          if (img.decode) await img.decode().catch(() => {});
+        } else {
+          activeBlobUrls.push(rawUrl);
+          img = loaded;
+        }
+      } else {
+        activeBlobUrls.push(rawUrl);
+        img = loaded;
+      }
+    } else {
+      activeBlobUrls.push(rawUrl);
+      img = loaded;
+    }
+  } catch (e) {
+    URL.revokeObjectURL(rawUrl);
+    throw e;
+  }
   const safeName = `web-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${file.name.replace(/[^\w.\-]/g, "_")}`;
   assets.raw.set(safeName, img);
   assets.variants.set(safeName, img);
   return { name: safeName, img };
+}
+
+/** 將單張瀏覽器圖片嵌入指定相框（共用給單選換圖、空框填圖、拖放與批次嵌入）。 */
+async function embedFileIntoBlock(b: Block, file: File): Promise<void> {
+  if (b.content.type !== "image" && b.content.type !== "video") return;
+  const { name } = await loadBrowserImageFile(file);
+  const old = b.content.media;
+  b.content = {
+    type: "image",
+    media: { ...old, assetFileName: name, cropRect: { x: 0, y: 0, w: 1, h: 1 },
+             rotationDegrees: undefined, matteFileName: undefined, matteInverted: undefined },
+  };
+  await ensureVariantFor(b);
 }
 
 /** 空欄位填圖／既有媒體換檔。裁切與拉直重置（屬於舊圖，iOS 同款）；
@@ -1309,19 +1466,14 @@ async function pickMediaForBlock(b: Block): Promise<void> {
   if (!inApp) {
     const files = await pickBrowserImageFiles(false);
     if (!files.length) return;
-    const { name } = await loadBrowserImageFile(files[0]);
-    const old = b.content.media;
-    b.content = {
-      type: "image",
-      media: { ...old, assetFileName: name, cropRect: { x: 0, y: 0, w: 1, h: 1 },
-               rotationDegrees: undefined, matteFileName: undefined, matteInverted: undefined },
-    };
-    await ensureVariantFor(b);
+    showToast(`正在嵌入照片：${files[0].name}…`);
+    await embedFileIntoBlock(b, files[0]);
     editor.refresh();
+    buildSelbar(); selbarFollow();
     inspector.show(current, b);
     scheduleThumbs();
     commit("replaceMedia");
-    meta.textContent = `已置入照片：${files[0].name}`;
+    showToast(`已嵌入照片：${files[0].name}`);
     return;
   }
   const dir = assetsDir();
@@ -1419,7 +1571,7 @@ const inspector = new Inspector($<HTMLElement>("#inspector"), {
     active: () => editor.isModelOrbitEnabled(),
     set: (on) => editor.setModelOrbitEnabled(on),
   },
-  fillMedia: (b) => { pickMediaForBlock(b).catch((x) => { meta.textContent = __f("填圖失敗：{msg}", { msg: x.message ?? x }); }); },
+  fillMedia: (b) => { pickMediaForBlock(b).catch((x) => { showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true); }); },
   addCarousel: (b) => { addCarouselImages(b).catch((x) => { meta.textContent = __f("加輪播圖失敗：{msg}", { msg: x.message ?? x }); }); },
   makeMatte: runMatte,
   editMatte: (b) => openMatteRoomFor(b),
@@ -1571,6 +1723,7 @@ let videoUrl: ((file: string) => string) | undefined;
 let coverChoice: number | null = null;
 
 function show(p: Project, a?: LoadedAssets, videoSrc?: (file: string) => string): void {
+  revokeBrowserBlobUrls();
   coverChoice = null;
   current = p; assets = a ?? { variants: new Map(), raw: new Map() }; videoUrl = videoSrc;
   closeHome();   // 有專案上台，首頁退場
@@ -2195,7 +2348,13 @@ editor.onGuidesChanged = () => {
 };
 
 editor.onContentMode = (on) => {
-  meta.textContent = on ? __("搬照片模式：拖曳＝移動、滾輪或捏合（＋／－）＝改框裡的大小，Esc 離開") : "";
+  contentDoneBar.classList.toggle("on", on);
+  if (on) {
+    showToast(__("搬照片模式：拖曳移動、雙指或 ＋／－ 縮放框內畫面"));
+    meta.textContent = __("搬照片模式：拖曳＝移動、滾輪或捏合（＋／－）＝改框裡的大小，Esc 離開");
+  } else {
+    meta.textContent = "";
+  }
 };
 editor.onDoodleMode = (on) => {
   $<HTMLButtonElement>("#doodleBtn").classList.toggle("on", on);
@@ -3113,8 +3272,55 @@ async function addModel(): Promise<Block | null> {
 async function addPhoto(): Promise<Block | null> {
   if (!current) return null;
   if (!inApp) {
+    const sel = editor.getSelected();
+    const selIsEmptySlot = !!sel && !sel.locked
+      && (sel.content.type === "image" || sel.content.type === "video")
+      && !sel.content.media.assetFileName;
     const files = await pickBrowserImageFiles(true);
     if (!files.length) return null;
+    showToast(files.length > 1 ? `正在嵌入 ${files.length} 張照片…` : `正在嵌入照片：${files[0].name}…`);
+
+    // 若已選中空白相框：直接嵌入該相框；一次選多張時依序自動填入後續空白相框！
+    if (selIsEmptySlot && sel) {
+      const otherEmptySlots = current.blocks
+        .filter((k) => k.id !== sel.id && !k.locked && (k.content.type === "image" || k.content.type === "video") && !k.content.media.assetFileName)
+        .sort((a, b) => a.frame.x - b.frame.x || a.frame.y - b.frame.y);
+      const targets: Block[] = [sel, ...otherEmptySlots];
+      let filled = 0;
+      let extraLast: Block | null = null;
+      const vr = editor.visibleRect();
+      let offsetX = 0, offsetY = 0;
+      for (const file of files) {
+        const slot = targets[filled];
+        if (slot) {
+          await embedFileIntoBlock(slot, file);
+          filled++;
+        } else {
+          const { name, img } = await loadBrowserImageFile(file);
+          const w = current.canvasWidth * 0.44;
+          const h = w * ((img.naturalHeight || 3) / (img.naturalWidth || 4));
+          const nb = baseBlock(
+            { type: "image", media: { assetFileName: name, cropRect: { x: 0, y: 0, w: 1, h: 1 } } },
+            w, h,
+            { x: vr.x + vr.w / 2 + offsetX, y: vr.y + vr.h / 2 + offsetY },
+          );
+          current.blocks.push(nb);
+          offsetX += 48; offsetY += 48;
+          extraLast = nb;
+        }
+      }
+      editor.refresh();
+      editor.select((extraLast ?? sel).id);
+      buildSelbar(); selbarFollow();
+      inspector.show(current, extraLast ?? sel);
+      scheduleThumbs();
+      commit("replaceMedia");
+      showToast(files.length === 1
+        ? `已嵌入照片：${files[0].name}`
+        : `已嵌入 ${filled} 格相框${extraLast ? `，另新增 ${files.length - filled} 張` : ""}`);
+      return null;
+    }
+
     let last: Block | null = null;
     const vr = editor.visibleRect();
     let offsetX = 0, offsetY = 0;
@@ -3138,10 +3344,10 @@ async function addPhoto(): Promise<Block | null> {
       editor.select(last.id);
       scheduleThumbs();
       commit("add");
-      meta.textContent = `已置入 ${files.length} 張照片`;
+      showToast(`已置入 ${files.length} 張照片`);
       return null;
     }
-    meta.textContent = `已置入照片：${files[0].name}`;
+    showToast(`已置入照片：${files[0].name}`);
     return last;
   }
   const dir = assetsDir();

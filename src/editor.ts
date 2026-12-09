@@ -106,6 +106,13 @@ export class Editor {
   private marquee: { from: { x: number; y: number }; to: { x: number; y: number } } | null = null;
   /** 這次框選是從鎖定塊上起手的（沒拖動就不套用，見 pointerup）。 */
   private marqueeFromLocked = false;
+  /** 觸控多指追蹤（雙指縮放＋雙指平移）與觸控雙擊偵測（解決 iOS Safari 不發 dblclick）。 */
+  private touchPts = new Map<number, { x: number; y: number }>();
+  private pinch: { dist: number; cx: number; cy: number; scale: number; tx: number; ty: number } | null = null;
+  private tapStart: { x: number; y: number; moved: boolean; time: number } | null = null;
+  private lastTouchTap: { x: number; y: number; time: number; blockId: string | null } | null = null;
+  private pendingTouchDblBlockId: string | null = null;
+  private lastCustomDblAt = 0;
   private spaceHeld = false;
   private guides: GuideLine[] = [];
   private badges: SpacingBadge[] = [];
@@ -205,6 +212,7 @@ export class Editor {
     canvas.addEventListener("pointermove", this.move);
     canvas.addEventListener("pointerup", this.up);
     canvas.addEventListener("pointercancel", this.up);
+    canvas.addEventListener("click", this.onCanvasClick);
     canvas.addEventListener("dblclick", this.dbl);
     canvas.addEventListener("wheel", this.wheel, { passive: false });
     canvas.addEventListener("contextmenu", (e) => {
@@ -869,6 +877,31 @@ export class Editor {
 
   private down = (e: PointerEvent): void => {
     if (!this.project) return;
+    if (e.pointerType === "touch") {
+      this.touchPts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      if (this.touchPts.size === 2) {
+        // 雙指落下＝立即進入捏合縮放＋平移，取消剛起手的單指拖曳／框選
+        this.drag = null; this.sizing = null; this.pan = null; this.marquee = null;
+        this.content = null; this.rotating = null; this.guideDrag = null;
+        this.groupSizing = null; this.textSizing = null; this.stroke = null;
+        this.tapStart = null;
+        const [a, b] = [...this.touchPts.values()];
+        this.pinch = {
+          dist: Math.max(10, Math.hypot(b.x - a.x, b.y - a.y)),
+          cx: (a.x + b.x) / 2,
+          cy: (a.y + b.y) / 2,
+          scale: this.view.scale,
+          tx: this.view.tx,
+          ty: this.view.ty,
+        };
+        this.dirty = true;
+        return;
+      }
+      if (this.touchPts.size > 2) return;
+      this.tapStart = { x: e.offsetX, y: e.offsetY, moved: false, time: performance.now() };
+    } else {
+      this.tapStart = null;
+    }
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.at(e);
     // 塗鴉模式：筆優先於一切（空白鍵／中鍵仍可平移）
@@ -921,9 +954,10 @@ export class Editor {
       }
       this.exitContentMode();
     }
-    // 參考線優先於元件（手把除外，上面已經先走完）：線只有 5px 寬、元件是一大片，
-    // 元件先命中的話「線壓在圖上就永遠抓不到」。不想被抓走就用參考線面板的鎖定。
-    const g = this.hitGuide(p);
+    // 參考線優先於元件（桌機游標精準，線壓在圖上仍抓得到）；
+    // 但手機／觸控環境下，中線剛好穿過空白相框正中央（山峰圖示），改為優先命中元件才不會點相框點不到！
+    const preferBlockOverGuide = e.pointerType === "touch" || window.innerWidth <= 820;
+    const g = (!preferBlockOverGuide || !this.hit(p, true)) ? this.hitGuide(p) : null;
     if (g && !this.spaceHeld && e.button !== 1) {
       this.guideDrag = g;
       this.onGuidePicked?.(g.axis, g.index);
@@ -984,10 +1018,13 @@ export class Editor {
       }
       if (b.locked) {
         // 鎖定塊：選得到（浮動列上就能解鎖），但拖曳當它不存在——
-        // 起手一個框選，跟點在空白處一樣。不這樣做的話，滿版鎖定底圖上
-        // 永遠框選不了任何東西（iOS 同題是把拖曳讓給畫布平移）。
-        this.marquee = { from: p, to: p };
-        this.marqueeFromLocked = true;   // 沒拖動就不套用＝點一下仍是「選到這塊」
+        // 桌機起手一個框選；觸控則直接平移畫布，滑過滿版鎖定背景才不會卡住。
+        if (e.pointerType === "touch") {
+          this.pan = { x: e.offsetX, y: e.offsetY, tx: this.view.tx, ty: this.view.ty };
+        } else {
+          this.marquee = { from: p, to: p };
+          this.marqueeFromLocked = true;   // 沒拖動就不套用＝點一下仍是「選到這塊」
+        }
       } else if (this.multi.size) {
         // ⚠️ 鎖定的成員要濾掉：⇧ 點選現在**選得到**鎖定塊（好讓你在浮動列上解鎖），
         // 不濾的話整組一拖就把鎖定的滿版底圖一起搬走——「鎖定」在這條路上等於失效
@@ -997,7 +1034,10 @@ export class Editor {
                                             .filter((k) => k && !k.locked)
                                             .map((k) => ({ id: k.id, start: { ...k.frame } })) };
       }
-    } else if (this.spaceHeld || e.button === 1) {
+    } else if (this.spaceHeld || e.button === 1 || e.pointerType === "touch") {
+      if (e.pointerType === "touch" && !additive) {
+        this.multi.clear(); this.selected = null; this.emitSelection();
+      }
       this.pan = { x: e.offsetX, y: e.offsetY, tx: this.view.tx, ty: this.view.ty };
     } else {
       if (!additive) { this.multi.clear(); this.selected = null; this.emitSelection(); }
@@ -1039,6 +1079,33 @@ export class Editor {
   }
 
   private move = (e: PointerEvent): void => {
+    if (e.pointerType === "touch") {
+      if (this.touchPts.has(e.pointerId)) {
+        this.touchPts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      }
+      if (this.tapStart && !this.tapStart.moved
+          && Math.hypot(e.offsetX - this.tapStart.x, e.offsetY - this.tapStart.y) > 10) {
+        this.tapStart.moved = true;
+      }
+      if (this.pinch && this.touchPts.size >= 2) {
+        const [a, b] = [...this.touchPts.values()];
+        const dist = Math.max(10, Math.hypot(b.x - a.x, b.y - a.y));
+        const cx = (a.x + b.x) / 2;
+        const cy = (a.y + b.y) / 2;
+        const k = Math.max(0.2, Math.min(5, dist / this.pinch.dist));
+        const next = Math.min(Math.max(this.pinch.scale * k, 0.05), 4);
+        const worldX = (this.pinch.cx - this.pinch.tx) / this.pinch.scale;
+        const worldY = (this.pinch.cy - this.pinch.ty) / this.pinch.scale;
+        this.view.scale = next;
+        this.view.tx = cx - worldX * next;
+        this.view.ty = cy - worldY * next;
+        this.pickedPage = null;
+        this.onZoom?.(next);
+        if (this.editing) this.syncOverlay();
+        this.dirty = true;
+        return;
+      }
+    }
     if (this.modelOrbit && this.project) {
       const b = this.project.blocks.find((k) => k.id === this.modelOrbit!.id);
       if (b?.content.type === "model") {
@@ -1205,6 +1272,34 @@ export class Editor {
 
   private up = (e: PointerEvent): void => {
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
+    if (e.pointerType === "touch") {
+      this.touchPts.delete(e.pointerId);
+      if (this.pinch) {
+        if (this.touchPts.size < 2) this.pinch = null;
+        this.tapStart = null;
+        this.dirty = true;
+        return;
+      }
+      // 單指輕點（無拖移）：記錄是否構成觸控雙擊，交由緊隨其後的原生 click 觸發（iOS Safari 才能開相簿）
+      if (e.type === "pointerup" && this.tapStart && !this.tapStart.moved && this.project) {
+        const now = performance.now();
+        const hit = this.hit(this.at(e));
+        const bid = hit?.id ?? null;
+        const prev = this.lastTouchTap;
+        if (prev && bid && prev.blockId === bid
+            && now - prev.time < 340
+            && Math.hypot(e.offsetX - prev.x, e.offsetY - prev.y) < 28) {
+          this.pendingTouchDblBlockId = bid;
+          this.lastTouchTap = null;
+        } else {
+          this.pendingTouchDblBlockId = null;
+          this.lastTouchTap = { x: e.offsetX, y: e.offsetY, time: now, blockId: bid };
+        }
+      } else {
+        this.pendingTouchDblBlockId = null;
+      }
+      this.tapStart = null;
+    }
     if (this.stroke) { this.finishStroke(); return; }
     // 參考線拖到頁面外＝丟掉（Photoshop 的語意，不用再開面板刪）
     if (this.guideDrag && this.project) {
@@ -1353,8 +1448,24 @@ export class Editor {
   // 桌面的正路：雙擊文字、直接在畫布上打字。做法＝疊一層 contenteditable，
   // 字型／字距／行高／縮放全部跟畫布同步，編輯期間畫布跳過該 block（skipBlockId）。
 
+  private onCanvasClick = (): void => {
+    const bid = this.pendingTouchDblBlockId;
+    this.pendingTouchDblBlockId = null;
+    if (!bid || !this.project) return;
+    const b = this.project.blocks.find((k) => k.id === bid);
+    if (!b) return;
+    this.lastCustomDblAt = performance.now();
+    if (b.content.type === "text" || b.content.type === "textFlow") { this.startEdit(b); return; }
+    if (b.content.type === "doodle") { this.beginDoodle(b); return; }
+    if (b.content.type === "image" || b.content.type === "video") {
+      if (!b.content.media.assetFileName) { this.onFillSlot?.(b); return; }
+      this.enterContentMode(b);
+    }
+  };
+
   private dbl = (e: MouseEvent): void => {
     if (!this.project) return;
+    if (performance.now() - this.lastCustomDblAt < 150) return;
     const pos = { x: (e.offsetX - this.view.tx) / this.view.scale,
                   y: (e.offsetY - this.view.ty) / this.view.scale };
     const b = this.hit(pos);
