@@ -2290,9 +2290,10 @@ function renderSusunTemplates(): void {
     const minis = t.miniPages.map((bg) =>
       `<div class="pg-mini" style="background:${bg}"><div style="height:45%;margin:14% 12% 0;border-radius:1.5px;background:${bg === "#141312" || bg === "#181715" || bg === "#1C1B19" || bg === "#161513" ? "rgba(255,255,255,.14)" : "rgba(31,29,26,.12)"}"></div></div>`,
     ).join("");
+    const isLightAccent = t.previewAccent.toUpperCase() === "#CCFF00" || t.previewAccent.toUpperCase() === "#E5FF3D";
     card.innerHTML =
       `<div class="preview" style="background:${t.previewBg};color:${t.previewInk}">` +
-        `<span class="tag" style="background:${t.previewAccent};color:#FDFBF7">${t.tag}</span>` +
+        `<span class="tag" style="background:${t.previewAccent};color:${isLightAccent ? "#121512" : "#FDFBF7"}">${t.tag}</span>` +
         `<div class="strip-mock">${minis}</div>` +
       `</div>` +
       `<div class="body">` +
@@ -4243,9 +4244,9 @@ function handleNativeMenu(id: string): void {
     void modelReady();   // 先問一次模型裝了沒——面板是同步重建的，不能等
     // 真實專案樣本含個人照片，不隨 App 打包（beforeBuildCommand 會剝掉）——
     // App 開場給範本，自己的專案走首頁／⌘O
-    sample.value = "susun:daily-walk";
+    sample.value = "susun:tohoku-travel";
     // 樣本切換器在桌面 App 內保留給快速換範本使用
-    // （改為保留可見，讓小蘇／小珊在畫布上也能一鍵切換 5 套蘇珊日常範本）
+    // （改為保留可見，讓小蘇／小珊在畫布上也能一鍵切換 6 套蘇珊日常範本）
     // 字型目錄：系統字體（已裝在系統裡，登記即可用）＋匯入過的字型檔（要等載完）
     try {
       const [sys, user] = await Promise.all([
@@ -4293,7 +4294,7 @@ function handleNativeMenu(id: string): void {
       maxLag = 0;
     }, 1000);
   }
-  await openSample(q.get("sample") || sample.value || "susun:daily-walk");
+  await openSample(q.get("sample") || sample.value || "susun:tohoku-travel");
   // 開場首頁：無論桌面版或瀏覽器，預設都先顯示 Susunfilm 範本首頁（?sample/?open/?export/?new/?diag 則直接進畫布）
   if ((!q.has("open") && !q.has("export") && !q.has("new") && !q.has("sample") && !q.has("diag"))
       || q.has("home")) {

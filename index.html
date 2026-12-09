@@ -6,25 +6,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="蘇珊日常">
-<meta name="theme-color" content="#F6F3EC" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1A1917" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#141513" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F4EF" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="/susunfilm-icon-1024.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>SUSUNFILM Studio｜蘇珊日常排版工作檯</title>
 <style>
-  /* SUSUNFILM 蘇珊日常配色：暖紙底片暗房美學（淺色＝暖宣紙感，深色＝暗房暖炭，赤陶橘點綴） */
+  /* @SUSUNFILM 蘇珊日常視覺系統：預設暗房炭黑＋螢光萊姆綠（#CCFF00）＋霧梅紫（#5E4F6E） */
   :root {
-    color-scheme: light dark;
-    --chrome: #F6F3EC; --card: #FDFBF7; --line: #E3DDD2;
-    --ink: #1F1D1A; --ink2: #756E64; --accent: #B85A3A;
+    color-scheme: dark light;
+    --chrome: #141513; --card: #1C1E1A; --line: #2C302A;
+    --ink: #F2F3EE; --ink2: #9AA095; --accent: #CCFF00; --accent-ink: #121512;
+    --plum: #5E4F6E;
   }
-  /* 外觀手動切換：html[data-theme] 蓋過系統；沒設＝跟系統。 */
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --chrome: #1A1917; --card: #24221F; --line: #36332E;
-            --ink: #F2EEE6; --ink2: #9E978D; --accent: #D67A56; }
+  /* 若手動切換為淺色模式，提供高對比深青橄欖點綴，確保紙上清晰可讀 */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --chrome: #F4F4EF; --card: #FFFFFF; --line: #DFDFD7;
+    --ink: #181A17; --ink2: #666B62; --accent: #4E6B00; --accent-ink: #FFFFFF;
+    --plum: #5E4F6E;
   }
-  :root[data-theme="dark"] { --chrome: #1A1917; --card: #24221F; --line: #36332E;
-          --ink: #F2EEE6; --ink2: #9E978D; --accent: #D67A56; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --chrome: #141513; --card: #1C1E1A; --line: #2C302A;
+    --ink: #F2F3EE; --ink2: #9AA095; --accent: #CCFF00; --accent-ink: #121512;
+    --plum: #5E4F6E;
+  }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overflow: hidden; }
   body { display: flex; flex-direction: column;
@@ -265,21 +272,21 @@
                     padding-bottom: 24px; border-bottom: 1px solid var(--line); }
   #home .brandmark { display: inline-flex; align-items: center; gap: 11px; }
   #home .brandicon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
-                     background: var(--accent); color: #FDFBF7; flex: none;
-                     box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent); }
+                     background: var(--accent); color: var(--accent-ink); flex: none;
+                     box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 26%, transparent); }
   #home .brand { font-size: 17px; font-weight: 700; letter-spacing: .28em; color: var(--ink); line-height: 1.2; }
   #home .brandsub { font-size: 12.5px; color: var(--ink2); margin-top: 5px; letter-spacing: .06em; }
-  #home .handle { font-size: 11.5px; color: var(--ink2); letter-spacing: .12em;
-                  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+  #home .handle { font-size: 11.5px; color: #F2F3EE; letter-spacing: .12em;
+                  padding: 4px 12px; border-radius: 999px; border: 1px solid transparent; background: var(--plum); }
   #homeacts { display: flex; gap: 10px; flex-wrap: wrap; margin: 24px 0 8px; }
   #homeacts button { display: flex; align-items: center; gap: 9px;
     font: inherit; font-size: 13px; padding: 11px 19px; cursor: pointer;
     border: 1px solid var(--line); border-radius: 12px;
     background: var(--card); color: var(--ink); transition: border-color .14s, transform .14s; }
   #homeacts button:hover { border-color: var(--accent); transform: translateY(-1px); }
-  #homeacts button.primary { background: var(--accent); border-color: var(--accent); color: #FDFBF7; }
+  #homeacts button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   #homeacts button.primary:hover { filter: brightness(1.06); }
-  #homeacts button.primary .k { color: rgba(255,255,255,.78); }
+  #homeacts button.primary .k { color: color-mix(in srgb, var(--accent-ink) 68%, transparent); }
   #homeacts .k { color: var(--ink2); font-size: 11.5px; margin-left: 2px;
                  font-variant-numeric: tabular-nums; }
   #home .samples { font-size: 12px; color: var(--ink2); margin: 4px 2px 0; }
@@ -343,7 +350,7 @@
   .updbar button { font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 999px;
                    border: 1px solid var(--line); background: var(--chrome); color: var(--ink);
                    cursor: pointer; flex: none; }
-  .updbar .updgo { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .updbar .updgo { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 
   /* 新專案：小卡片，不用整頁沙發——選項只有三個 */
   #newsheet, #rensheet { position: fixed; inset: 0; z-index: 12; display: none;
@@ -367,7 +374,7 @@
   #newcard .acts, #rencard .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   #newcard button, #rencard button { font: inherit; font-size: 12.5px; padding: 5px 14px; border-radius: 999px;
     border: 1px solid var(--line); background: var(--chrome); color: var(--ink); cursor: pointer; }
-  #newcard button.primary, #rencard button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #newcard button.primary, #rencard button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 
   /* 修剪視窗：底片條上兩根把手夾出選取範圍，外面壓暗。照 iOS VideoTrimView 的語彙 */
   /* 去背編輯間（2026-08-25）——控制面板固定在左側，捲動畫布時滑桿一直在手邊 */
@@ -493,7 +500,7 @@
   #trimcard .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   #trimcard button { font: inherit; font-size: 12.5px; padding: 5px 14px; border-radius: 999px;
     border: 1px solid var(--line); background: var(--chrome); color: var(--ink); cursor: pointer; }
-  #trimcard button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #trimcard button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   #trimcard button.icon { padding: 4px 9px; display: inline-flex; align-items: center; }
 
   /* 右鍵選單：浮起的小卡，行高鬆、快捷鍵靠右——照 macOS 的語彙 */
@@ -514,7 +521,7 @@
   #tourcard .tourtxt { font-size: 13px; color: var(--ink); line-height: 1.65; }
   #tourcard button { flex: none; border: 1px solid var(--line); background: none; color: var(--ink);
     border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
-  #tourcard .tourgo:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #tourcard .tourgo:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   #tourcard .tourquit { border: none; color: var(--ink2); }
   #tourcard .tourquit:hover { color: var(--ink); }
   #ctxmenu { position: fixed; z-index: 20; display: none; min-width: 178px; padding: 5px;
@@ -525,7 +532,7 @@
                     gap: 20px; border: none; background: transparent; color: var(--ink);
                     font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 6px;
                     cursor: pointer; text-align: left; }
-  #ctxmenu button:hover { background: var(--accent); color: #fff; }
+  #ctxmenu button:hover { background: var(--accent); color: var(--accent-ink); }
   #ctxmenu hr { border: none; border-top: 1px solid var(--line); margin: 4px 8px; }
   /* 選單行首 icon（2026-08-26 起選單一律配 icon）：跟字垂直對中、留 8px 間距 */
   #ctxmenu .mi { display: inline-flex; vertical-align: -2px; margin-right: 8px; }
@@ -539,7 +546,7 @@
   #ctxmenu .hassub:hover .sub { display: block; }
   #ctxmenu .sub button { color: var(--ink); }
   #ctxmenu .k { color: var(--ink2); font-size: 11.5px; }
-  #ctxmenu button:hover .k { color: rgba(255,255,255,.75); }
+  #ctxmenu button:hover .k { color: color-mix(in srgb, var(--accent-ink) 72%, transparent); }
 
   /* ── 匯出台：畫廊 ─────────────────────────────────────────────────
      看成品的時刻，介面退場，作品掛在牆上。兩種牆，只有這兩種：
@@ -702,6 +709,7 @@
     <span id="fileHidden" style="display:none"><button id="newproj" title="新專案（⌘N）"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 3.5H5.8A1.3 1.3 0 004.5 4.8v10.4a1.3 1.3 0 001.3 1.3h8.4a1.3 1.3 0 001.3-1.3V7.5z"/><path d="M11.5 3.5v4h4"/></svg></button><button id="open" title="開啟（⌘O）"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14.5V5.5A1.5 1.5 0 014.5 4h3.2L9.4 6h6.1A1.5 1.5 0 0117 7.5v1"/><path d="M3 14.5L4.6 9.2A1.5 1.5 0 016 8.1h10.9a1 1 0 01.96 1.28l-1.36 4.55a1.5 1.5 0 01-1.44 1.07H3z"/></svg></button><button id="save" title="存檔（⌘S）"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.8A1.3 1.3 0 015.8 4.5h7.4l2.3 2.3v7.4a1.3 1.3 0 01-1.3 1.3H5.8a1.3 1.3 0 01-1.3-1.3z"/><path d="M7.2 4.5v3.1h4.6V4.5"/><path d="M7 15.5v-3.8a.6.6 0 01.6-.6h4.8a.6.6 0 01.6.6v3.8"/></svg></button><button id="exporttpl" title="匯出範本（不含素材）"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="13" height="12" rx="1.6"/><path d="M3.5 8h13"/><path d="M8 16V8"/></svg></button><button id="exportpack" title="打包 .alignproj（含素材，iPad 可開）"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5l6.5-3 6.5 3v7l-6.5 3-6.5-3z"/><path d="M3.5 7.5l6.5 3 6.5-3"/><path d="M10 10.5v6"/></svg></button></span>
     <span class="island">
       <span class="glyph" id="sampleGlyph"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="5.6" height="13" rx="1"/><rect x="11" y="3.5" width="5.5" height="6" rx="1"/><rect x="11" y="11" width="5.5" height="5.5" rx="1"/></svg></span><select id="sample" title="切換蘇珊日常範本">
+        <option value="susun:tohoku-travel">旅遊紀實（10頁）</option>
         <option value="susun:daily-walk">蘇珊日常・慢步</option>
         <option value="susun:wedding-record">蘇珊紀錄・婚禮</option>
         <option value="susun:zine-postcard">走讀小誌・明信片</option>
@@ -741,7 +749,7 @@
             <div class="brandsub">蘇珊日常 · 影像與日常跨頁排版工作檯</div>
           </div>
         </div>
-        <div class="handle">@SueRaph · 小蘇 &amp; 小珊</div>
+        <div class="handle">@susunfilm · @raphsu · @styla77</div>
       </div>
       <div id="homeacts">
         <button id="homeNew" class="primary"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 3.5H5.8A1.3 1.3 0 004.5 4.8v10.4a1.3 1.3 0 001.3 1.3h8.4a1.3 1.3 0 001.3-1.3V7.5z"/><path d="M11.5 3.5v4h4"/></svg>開新專案<span class="k">⌘N</span></button>

@@ -604,7 +604,197 @@ function buildYoutubeCover(newId: () => string): Project {
   };
 }
 
+// ── 0. @SUSUNFILM 旅遊紀實 10 頁輪播（五色沼實拍同款・4:5）────────────────────
+
+function buildTohokuTravel(newId: () => string): Project {
+  const W = 1080, H = 1350;
+  const now = isoNow();
+  const blocks: Block[] = [];
+  let z = 1;
+
+  // 頁 1：滿版封面＋霧紫篇名膠囊＋超大螢光萊姆綠英文地名＋散落括號微標籤
+  blocks.push(
+    mkPhotoSlot(newId(), z++, 0, 0, W, H),
+    mkText(newId(), z++, 112, 214, 200, 32, {
+      text: "(trip)", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", kerningEm: 0.04, manualWidth: 200,
+    }),
+    mkText(newId(), z++, 790, 520, 200, 32, {
+      text: "(lake)", alignment: "trailing", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", kerningEm: 0.04, manualWidth: 200,
+    }),
+    mkShape(newId(), z++, 414, 754, 252, 46, { kind: "rectangle", colorHex: "5E4F6E", cornerRadius: 0.16 }),
+    mkText(newId(), z++, 414, 764, 252, 28, {
+      text: "福島 / 五色沼篇", alignment: "center", fontSize: 22, fontWeightValue: 3,
+      colorHex: "FFFFFF", kerningEm: 0.12, manualWidth: 252,
+    }),
+    mkText(newId(), z++, 60, 816, 960, 140, {
+      text: "Fukushima", alignment: "center", fontName: "ArchivoBlack-Regular", fontSize: 118, fontWeightValue: 4,
+      colorHex: "CCFF00", kerningEm: 0.01, manualWidth: 960,
+    }),
+    mkText(newId(), z++, 180, 976, 720, 32, {
+      text: "@SUSUNFILM", alignment: "center", fontName: "Inter-Regular", fontSize: 22, fontWeightValue: 2,
+      colorHex: "FFFFFF", kerningEm: 0.26, manualWidth: 720,
+    }),
+    mkText(newId(), z++, 180, 1018, 720, 30, {
+      text: "October 5 - 14, 2026", alignment: "center", fontName: "Inter-Regular", fontSize: 21, fontWeightValue: 1,
+      colorHex: "E6ECE8", kerningEm: 0.06, manualWidth: 720,
+    }),
+    mkText(newId(), z++, 108, 1148, 320, 32, {
+      text: "(goshiki-numa)", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", kerningEm: 0.04, manualWidth: 320,
+    }),
+  );
+
+  // 頁 2：零間距上下雙拼＋橫跨中縫（y=675）的螢光筆導言框
+  const p2 = W * 1;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p2, 0, W, 675),
+    mkPhotoSlot(newId(), z++, p2, 675, W, 675),
+    mkShape(newId(), z++, p2 + 64, 548, 720, 254, { kind: "rectangle", colorHex: "E5FF3D", cornerRadius: 0.03 }),
+    mkText(newId(), z++, p2 + 96, 580, 656, 190, {
+      text: "因磐梯山爆發形成的五色沼湖沼群，由毘沙門沼、赤沼、深泥沼、弁天沼、琉璃沼、青沼、柳沼等色彩各異的大小湖泊，約共 30 座湖沼組成。",
+      fontSize: 25, fontWeightValue: 2, colorHex: "141513", lineHeightMultiple: 1.7, manualWidth: 656,
+    }),
+  );
+
+  // 頁 3：滿版單圖＋左下螢光綠括號地名與純白紀實短文
+  const p3 = W * 2;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p3, 0, W, H),
+    mkText(newId(), z++, p3 + 72, 1004, 380, 32, {
+      text: "(Bishamon-numa)", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", kerningEm: 0.04, manualWidth: 380,
+    }),
+    mkText(newId(), z++, p3 + 72, 1054, 660, 180, {
+      text: "五色沼裡最大、也最容易抵達的湖沼——毘沙門沼，也是唯一可租借小船欣賞風景的地方，平靜水面映照著磐梯山與周圍樹木。",
+      fontSize: 25, fontWeightValue: 2, colorHex: "FFFFFF", lineHeightMultiple: 1.72, manualWidth: 660,
+    }),
+  );
+
+  // 頁 4：零間距上下雙拼（純視覺無字呼吸頁）
+  const p4 = W * 3;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p4, 0, W, 675),
+    mkPhotoSlot(newId(), z++, p4, 675, W, 675),
+  );
+
+  // 頁 5：滿版單圖＋對應畫面色塊的螢光綠括號微標＋白字說明
+  const p5 = W * 4;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p5, 0, W, H),
+    mkText(newId(), z++, p5 + 116, 864, 160, 32, {
+      text: "(red)", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 160,
+    }),
+    mkText(newId(), z++, p5 + 432, 914, 240, 32, {
+      text: "(Aka-numa)", alignment: "center", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 240,
+    }),
+    mkText(newId(), z++, p5 + 804, 876, 180, 32, {
+      text: "(green)", alignment: "trailing", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 180,
+    }),
+    mkText(newId(), z++, p5 + 72, 1020, 740, 210, {
+      text: "湖水中心其實是深邃的硫酸鹽綠色，之所以被稱為「赤沼」，是因為湖水強酸性讓湖畔草木與石頭被礦物質染成鐵鏽色，形成強烈對比。",
+      fontSize: 25, fontWeightValue: 2, colorHex: "FFFFFF", lineHeightMultiple: 1.72, manualWidth: 740,
+    }),
+  );
+
+  // 頁 6：零間距上下雙拼＋上圖散落景物關鍵字
+  const p6 = W * 5;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p6, 0, W, 675),
+    mkPhotoSlot(newId(), z++, p6, 675, W, 675),
+    mkText(newId(), z++, p6 + 112, 186, 220, 32, {
+      text: "(mountain)", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 220,
+    }),
+    mkText(newId(), z++, p6 + 470, 128, 160, 32, {
+      text: "(Sun)", alignment: "center", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 160,
+    }),
+    mkText(newId(), z++, p6 + 772, 476, 200, 32, {
+      text: "(blue)", alignment: "trailing", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 200,
+    }),
+  );
+
+  // 頁 7：滿版單圖＋右下角白字小故事
+  const p7 = W * 6;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p7, 0, W, H),
+    mkText(newId(), z++, p7 + 396, 1054, 612, 180, {
+      text: "毘沙門沼還有一個傳說，據說只要找到湖中腹部潔白、身上印有紅色愛心的鯉魚，就能「戀愛成就達成」。",
+      fontSize: 25, fontWeightValue: 2, colorHex: "FFFFFF", lineHeightMultiple: 1.75, manualWidth: 612,
+    }),
+  );
+
+  // 頁 8：零間距上下雙拼＋上圖可愛情緒括號
+  const p8 = W * 7;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p8, 0, W, 675),
+    mkPhotoSlot(newId(), z++, p8, 675, W, 675),
+    mkText(newId(), z++, p8 + 168, 224, 140, 32, {
+      text: "(♥)", fontName: "Inter-Regular", fontSize: 26, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 140,
+    }),
+    mkText(newId(), z++, p8 + 688, 186, 160, 32, {
+      text: "(like)", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 160,
+    }),
+    mkText(newId(), z++, p8 + 748, 466, 180, 32, {
+      text: "(cute)", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", manualWidth: 180,
+    }),
+  );
+
+  // 頁 9：滿版純視覺呼吸頁（無字）
+  const p9 = W * 8;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p9, 0, W, H),
+  );
+
+  // 頁 10：滿版收尾頁＋正中央極小螢光綠下篇預告
+  const p10 = W * 9;
+  blocks.push(
+    mkPhotoSlot(newId(), z++, p10, 0, W, H),
+    mkText(newId(), z++, p10 + 340, 654, 400, 34, {
+      text: "(next entry soon)", alignment: "center", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+      colorHex: "CCFF00", kerningEm: 0.06, manualWidth: 400,
+    }),
+  );
+
+  return {
+    id: newId(),
+    name: "@SUSUNFILM 旅遊紀實（10頁）",
+    createdAt: now, updatedAt: now,
+    canvasWidth: W, pageHeight: H, pageCount: 10,
+    guidesX: [72, 540, 1008],
+    guidesY: [675],
+    pageBackgroundHex: {
+      "0": "1C2725", "1": "151A18", "2": "1D2A29", "3": "161A17", "4": "24221D",
+      "5": "1B282B", "6": "141A18", "7": "1E231C", "8": "192226", "9": "131513",
+    },
+    blocks,
+  };
+}
+
 export const SUSUN_TEMPLATES: SusunTemplateMeta[] = [
+  {
+    id: "tohoku-travel",
+    key: "susun:tohoku-travel",
+    name: "@SUSUNFILM 旅遊紀實",
+    tag: "五色沼同款",
+    desc: "10 頁滿版與無縫上下雙拼交替、霧紫膠囊封面、跨縫螢光筆框與括號微標。",
+    ratioLabel: "4:5 · 10 頁",
+    pageCount: 10,
+    previewBg: "#182321",
+    previewInk: "#F2F3EE",
+    previewAccent: "#CCFF00",
+    miniPages: ["#23494C", "#1B2620", "#2E5A58", "#182019", "#5E4F6E"],
+    build: buildTohokuTravel,
+  },
   {
     id: "daily-walk",
     key: "susun:daily-walk",
@@ -693,6 +883,80 @@ function isPageDark(p: Project, pageIdx: number): boolean {
 }
 
 export const SUSUN_SNIPPETS: SusunSnippet[] = [
+  {
+    id: "diptych-stack",
+    label: "零間距上下雙拼相框",
+    sub: "滿版上＋下兩格對貼（五色沼同款）",
+    icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="3" width="14" height="7" rx="1"/><rect x="3" y="10" width="14" height="7" rx="1"/></svg>',
+    create(p, pageIdx, topZ, newId) {
+      const ox = pageIdx * p.canvasWidth;
+      const halfH = Math.round(p.pageHeight / 2);
+      return [
+        mkPhotoSlot(newId(), topZ + 1, ox, 0, p.canvasWidth, halfH),
+        mkPhotoSlot(newId(), topZ + 2, ox, halfH, p.canvasWidth, p.pageHeight - halfH),
+      ];
+    },
+  },
+  {
+    id: "neon-cover-group",
+    label: "封面霧紫膠囊＋螢光綠大標",
+    sub: "篇名膠囊＋英文大標＋@SUSUNFILM",
+    icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="6" y="4" width="8" height="3" rx="1.2"/><path d="M4 11h12M6 15h8"/></svg>',
+    create(p, pageIdx, topZ, newId) {
+      const ox = pageIdx * p.canvasWidth;
+      const W = p.canvasWidth;
+      const cy = Math.round(p.pageHeight * 0.58);
+      return [
+        mkShape(newId(), topZ + 1, ox + Math.round((W - 252) / 2), cy, 252, 46, { kind: "rectangle", colorHex: "5E4F6E", cornerRadius: 0.16 }),
+        mkText(newId(), topZ + 2, ox + Math.round((W - 252) / 2), cy + 10, 252, 28, {
+          text: "地點 / 篇名", alignment: "center", fontSize: 22, fontWeightValue: 3,
+          colorHex: "FFFFFF", kerningEm: 0.12, manualWidth: 252,
+        }),
+        mkText(newId(), topZ + 3, ox + 60, cy + 62, W - 120, 140, {
+          text: "Fukushima", alignment: "center", fontName: "ArchivoBlack-Regular", fontSize: 112, fontWeightValue: 4,
+          colorHex: "CCFF00", kerningEm: 0.01, manualWidth: W - 120,
+        }),
+        mkText(newId(), topZ + 4, ox + 160, cy + 216, W - 320, 32, {
+          text: `@SUSUNFILM  ·  ${todayDots()}`, alignment: "center", fontName: "Inter-Regular", fontSize: 21, fontWeightValue: 2,
+          colorHex: "FFFFFF", kerningEm: 0.18, manualWidth: W - 320,
+        }),
+      ];
+    },
+  },
+  {
+    id: "seam-highlighter",
+    label: "跨縫螢光筆說明框",
+    sub: "壓在上下雙拼中縫的螢光黃綠底框",
+    icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="6" width="14" height="8" rx="1.8"/><path d="M6 10h8"/></svg>',
+    create(p, pageIdx, topZ, newId) {
+      const ox = pageIdx * p.canvasWidth;
+      const boxW = Math.round(p.canvasWidth * 0.68);
+      const boxH = 220;
+      const y = Math.round(p.pageHeight / 2 - boxH / 2);
+      return [
+        mkShape(newId(), topZ + 1, ox + 64, y, boxW, boxH, { kind: "rectangle", colorHex: "E5FF3D", cornerRadius: 0.03 }),
+        mkText(newId(), topZ + 2, ox + 96, y + 30, boxW - 64, boxH - 60, {
+          text: "在這裡寫下這組上下雙拼的簡短紀實說明，亮黃綠底色會自然把兩張照片扣在一起。",
+          fontSize: 25, fontWeightValue: 2, colorHex: "141513", lineHeightMultiple: 1.7, manualWidth: boxW - 64,
+        }),
+      ];
+    },
+  },
+  {
+    id: "neon-micro-tag",
+    label: "螢光綠括號微標籤",
+    sub: "(trip) / (next entry soon) 雙擊改字",
+    icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 4.5C5 7 5 13 7 15.5M13 4.5c2 2.5 2 8.5 0 11"/></svg>',
+    create(p, pageIdx, topZ, newId) {
+      const ox = pageIdx * p.canvasWidth;
+      return [
+        mkText(newId(), topZ + 1, ox + Math.round(p.canvasWidth * 0.32), Math.round(p.pageHeight * 0.48), 380, 34, {
+          text: "(next entry soon)", alignment: "center", fontName: "Inter-Regular", fontSize: 24, fontWeightValue: 2,
+          colorHex: "CCFF00", kerningEm: 0.06, manualWidth: 380,
+        }),
+      ];
+    },
+  },
   {
     id: "brand-footer",
     label: "品牌雙署名頁尾條",
