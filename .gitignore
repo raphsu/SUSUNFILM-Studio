@@ -1,0 +1,36 @@
+node_modules/
+dist/
+.DS_Store
+src-tauri/target/
+src-tauri/gen/schemas
+
+# 個人照片樣本不進 repo（App 打包時 beforeBuildCommand 也會剝掉）
+public/samples/real/
+samples/real/
+public/samples/_3d-reveal/
+
+# 發佈的 DMG / 安裝檔與 iOS 建置產物不進 Git 版控（GitHub 單檔上限 100MB）
+*.dmg
+release/
+ios/build/
+ios/DerivedData/
+ios/App/App/public/
+ios/App/build/
+
+# 渲染／動畫試作 harness（檔頭都標明不進版控）與其暫存素材
+animdemo.html
+exportdemo.html
+modeldemo.html
+pageshot.html
+src/animdemo.ts
+src/exportdemo.ts
+src/modeldemo.ts
+src/pageshot.ts
+public/warnshot/
+paperscopedemo.html
+vidfilterdemo.html
+src/paperscopedemo.ts
+src/vidfilterdemo.ts
+
+# Android 殼的產生物（feat/android-shell 才會有；主線不收）
+src-tauri/gen/

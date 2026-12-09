@@ -1,0 +1,35 @@
+{
+  "name": "susunfilm-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "mcp": "node mcp/server.mjs",
+    "test:mcp": "node --test mcp/server.test.mjs",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "mac:build": "tauri build",
+    "ios:sync": "npm run build && npx cap sync ios",
+    "ios:open": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer npx cap open ios"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.4",
+    "@types/three": "^0.185.4",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.7"
+  },
+  "dependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@modelcontextprotocol/server": "^2.0.0",
+    "@napi-rs/canvas": "^1.0.8",
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-dialog": "^2.7.2",
+    "three": "^0.185.1",
+    "tsx": "^4.23.13",
+    "zod": "^4.5.4"
+  }
+}
