@@ -6,11 +6,13 @@
 
 <p align="center">
   <strong>專為 @susunfilm 蘇珊日常（@raphsu・@styla77）打造的跨頁對齊排版 App</strong><br/>
-  macOS 原生桌面版 ・ iOS / iPhone 原生 App ・ 瀏覽器即開即用
+  macOS 原生桌面版 ・ Windows 10/11 原生版 ・ iOS / iPhone 原生 App ・ 瀏覽器即開即用
 </p>
 
 <p align="center">
-  <a href="https://raphsu.github.io/SUSUNFILM-Studio/"><strong>🌐 線上直接開啟使用（iPhone Safari 可點「分享 → 加入主畫面」）→</strong></a>
+  <a href="https://raphsu.github.io/SUSUNFILM-Studio/"><strong>🌐 線上直接開啟使用（iPhone / 電腦免安裝）→</strong></a>
+  &nbsp;｜&nbsp;
+  <a href="https://github.com/raphsu/SUSUNFILM-Studio/releases/latest/download/SUSUNFILM-Studio-windows-x64-setup.exe"><strong>🪟 下載 Windows 安裝檔（.exe）</strong></a>
 </p>
 
 <p align="center">
@@ -19,7 +21,7 @@
   <a href="#完整使用說明書">使用說明書</a> ·
   <a href="#蘇珊元件一鍵工具箱">蘇珊元件</a> ·
   <a href="#快捷鍵速查表">快捷鍵</a> ·
-  <a href="#macos--iphone-安裝指南">Mac / iPhone 安裝</a>
+  <a href="#macos--windows--iphone-安裝指南">Mac / Windows / iPhone 安裝</a>
 </p>
 
 ---
@@ -134,21 +136,21 @@
 
 ## 快捷鍵速查表
 
-| 動作 | macOS 快捷鍵 | 說明 |
+| 動作 | macOS / Windows 快捷鍵 | 說明 |
 | :--- | :---: | :--- |
-| 開新專案 | `⌘ N` | 開啟畫布比例與頁數設定 |
-| 開啟專案 | `⌘ O` | 載入 `.susunfilm.json` 或 `.alignproj` |
-| 存檔 | `⌘ S` | 儲存目前專案（網頁版下載 JSON 檔） |
-| 匯出畫廊 | `⌘ E` | 打開畫廊預覽並匯出 PNG／MP4 |
-| 復原 / 重做 | `⌘ Z` / `⇧ ⌘ Z` | 完整還原每一步操作 |
-| 縮放 / 平移畫布 | 雙指捏合／`⌘`＋滾輪 | 按住空白處拖曳可平移；點右上百分比可一鍵全覽 |
-| 複製選取元件 | `⌘ D`（或 `⌘ C` / `⌘ V`） | 支援跨頁貼上與原位對齊 |
-| 刪除選取元件 | `⌫`（Delete） | 鎖定元件會被保護防止誤刪 |
+| 開新專案 | `⌘ N` / `Ctrl N` | 開啟畫布比例與頁數設定 |
+| 開啟專案 | `⌘ O` / `Ctrl O` | 載入 `.susunfilm.json` 或專案資料夾 |
+| 存檔 | `⌘ S` / `Ctrl S` | 儲存目前專案（網頁版下載 JSON 檔） |
+| 匯出畫廊 | `⌘ E` / `Ctrl E` | 打開畫廊預覽並匯出 PNG／MP4 |
+| 復原 / 重做 | `⌘ Z` / `Ctrl Z`（重做加 `Shift`） | 完整還原每一步操作 |
+| 縮放 / 平移畫布 | 雙指捏合／`⌘` 或 `Ctrl`＋滾輪 | 按住空白處拖曳可平移；點右上百分比可一鍵全覽 |
+| 複製選取元件 | `⌘ D` / `Ctrl D`（或複製貼上） | 支援跨頁貼上與原位對齊 |
+| 刪除選取元件 | `⌫` / `Delete` | 鎖定元件會被保護防止誤刪 |
 | 塗鴉畫筆 / 離開 | `B` / `Esc` | 進入手繪筆刷模式，按 `Esc` 結束 |
 
 ---
 
-## macOS / iPhone 安裝指南
+## macOS / Windows / iPhone 安裝指南
 
 ### 1. 網頁版快速啟動（任何電腦瀏覽器皆可用）
 ```bash
@@ -156,14 +158,24 @@ npm install
 npm run dev        # 啟動本機工作檯 http://localhost:5173
 ```
 
-### 2. macOS 原生桌面 App（Apple Silicon）
+### 2. Windows 10 / 11 原生桌面版（64 位元）
+- **直接下載安裝檔**：[SUSUNFILM-Studio-windows-x64-setup.exe](https://github.com/raphsu/SUSUNFILM-Studio/releases/latest/download/SUSUNFILM-Studio-windows-x64-setup.exe)（系統需 Windows 10/11 64-bit，內建 WebView2）。
+- **首次安裝提示**：因安裝檔尚未進行付費程式碼簽章，首次點擊若跳出 Windows SmartScreen 藍色視窗，點 **「其他資訊」→「仍要執行」** 即可。
+- **使用差異提醒**：靜態 PNG 匯出（1×／2× 4K／透明背景）、AI 去背（DirectML 加速）、文字庫、濾鏡與專案資料夾（`project.json`＋`assets/`）皆完整支援；僅 Apple 專屬的 `.alignproj` 打包與影片頁 MP4 合成為 macOS 限定。
+- **在 Windows 本機自行編譯**：
+  ```bash
+  npm install
+  npm run win:build   # 產出 src-tauri/target/release/bundle/nsis/*.exe
+  ```
+
+### 3. macOS 原生桌面 App（Apple Silicon）
 ```bash
 npm install
 npm run mac:build  # 產出 src-tauri/target/release/bundle/macos/SUSUNFILM Studio.app
 ```
 > 編譯完成後直接將 `SUSUNFILM Studio.app` 拖進「應用程式」資料夾即可離線使用，並具備本機系統字型枚舉、AI 去背與影片頁 MP4 匯出能力。
 
-### 3. iOS / iPhone 原生 App（Xcode / Capacitor）
+### 4. iOS / iPhone 原生 App（Xcode / Capacitor）
 原生 Xcode 專案位於 `ios/App/App.xcodeproj`（Bundle ID：`film.susun.studio`，主畫面名稱：**蘇珊日常**，已內建 1024px Icon 與相簿權限）：
 
 1. 打開 **Xcode → Settings → Components** 下載 **iOS** 平台元件（首次執行一次即可）。

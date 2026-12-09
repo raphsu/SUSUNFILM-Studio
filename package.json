@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "mac:build": "tauri build",
+    "win:build": "tauri build --bundles nsis",
     "ios:sync": "npm run build && npx cap sync ios",
     "ios:open": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer npx cap open ios"
   },

@@ -1,5 +1,5 @@
 {
-  "mainBinaryName": "ALIGNED",
+  "mainBinaryName": "susunfilm-studio",
   "build": {
     "beforeBuildCommand": "npm run build && node scripts/prune-dist.mjs"
   },
