@@ -203,7 +203,7 @@ export function canRender(ps: string): boolean {
  * 必須 await——canvas 的 ctx.font 對還沒載入的字型會靜默回落系統字型，
  * 不報錯、只是量測與渲染全錯，是最難查的那種 bug。
  */
-export async function loadFonts(base = "/fonts/"): Promise<void> {
+export async function loadFonts(base = "./fonts/"): Promise<void> {
   await Promise.all(
     Object.entries(FILES).map(async ([face, file]) => {
       const f = new FontFace(face, `url("${base}${file}")`);

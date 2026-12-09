@@ -279,7 +279,7 @@ export function applyFilter(sig: string | null | undefined, img: ImageData, a: F
 }
 
 /** 載入查找表與顆粒貼片。`applyFilter` 之前必須先跑完。 */
-export async function loadFilterAssets(base = "/luts/"): Promise<FilterAssets> {
+export async function loadFilterAssets(base = "./luts/"): Promise<FilterAssets> {
   const bin = async (n: string) => new Uint8Array(await (await fetch(base + n)).arrayBuffer());
   const cubeNames = ["a1", "a2", "a3", "b2", "mono"];
   const curveNames = ["faded", "redFilter", "infrared", "finePaper"];

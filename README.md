@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://raphsu.github.io/SUSUNFILM-Studio/"><strong>🌐 線上直接開啟使用（iPhone Safari 可點「分享 → 加入主畫面」）→</strong></a>
+</p>
+
+<p align="center">
   <a href="#畫面示範與範例">畫面示範</a> ·
   <a href="#6-套內建專屬範本一覽">內建範本</a> ·
   <a href="#完整使用說明書">使用說明書</a> ·

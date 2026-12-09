@@ -1674,9 +1674,10 @@ async function openSample(base: string): Promise<void> {
     meta.textContent = `已開啟範本：${tpl.name}（點擊空白相框或拖曳照片即可置入）`;
     return;
   }
-  const p = decodeProject(await (await fetch(`${base}/project.json`)).json());
+  const resolved = base.startsWith("/") ? `.${base}` : base;
+  const p = decodeProject(await (await fetch(`${resolved}/project.json`)).json());
   origin = { kind: "sample" };
-  const url = (f: string) => `${base}/assets/${encodeURIComponent(f)}`;
+  const url = (f: string) => `${resolved}/assets/${encodeURIComponent(f)}`;
   show(p, await loadAssets(p, url, filterAssets), url);
 }
 

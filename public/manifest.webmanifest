@@ -2,13 +2,13 @@
   "name": "SUSUNFILM Studio｜蘇珊日常",
   "short_name": "蘇珊日常",
   "description": "專為 Susunfilm 蘇珊日常打造的跨頁對齊排版工作檯",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#141513",
   "theme_color": "#CCFF00",
   "icons": [
     {
-      "src": "/susunfilm-icon-1024.png",
+      "src": "./susunfilm-icon-1024.png",
       "sizes": "1024x1024",
       "type": "image/png",
       "purpose": "any maskable"
