@@ -174,12 +174,6 @@ pub fn model_matte(app: tauri::AppHandle, rgb: String) -> Result<String, String>
                 ])
                 .map_err(|e| e.to_string())?;
         }
-        #[cfg(target_os = "windows")]
-        {
-            b = b
-                .with_execution_providers([ort::ep::DirectML::default().build()])
-                .map_err(|e| e.to_string())?;
-        }
         *guard = Some(b.commit_from_file(&p).map_err(|e| e.to_string())?);
     }
     let sess = guard.as_mut().expect("剛剛才放進去");

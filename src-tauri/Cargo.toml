@@ -22,9 +22,6 @@ ort = "=2.0.0-rc.13"
 ureq = "3"
 sha2 = "0.10"
 
-# 加速器各平台不同，實作同一份：Mac 走 CoreML、Windows 走 DirectML。
+# 加速器：Mac 走 CoreML；Windows 採用純靜態 CPU 連結，避免 ort-sys DirectML.dll 路徑問題。
 [target.'cfg(target_os = "macos")'.dependencies]
 ort = { version = "=2.0.0-rc.13", features = ["coreml"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-ort = { version = "=2.0.0-rc.13", features = ["directml"] }
