@@ -1674,7 +1674,11 @@ async function openSample(base: string): Promise<void> {
     meta.textContent = `已開啟範本：${tpl.name}（點擊空白相框或拖曳照片即可置入）`;
     return;
   }
-  const resolved = base.startsWith("/") ? `.${base}` : base;
+  // 安全白名單：只允許載入站內 /samples/<名稱>，防止惡意 ?sample=https://... 觸發跨站抓取
+  if (!/^\/samples\/[a-zA-Z0-9_-]+$/.test(base)) {
+    return openSample("susun:tohoku-travel");
+  }
+  const resolved = `.${base}`;
   const p = decodeProject(await (await fetch(`${resolved}/project.json`)).json());
   origin = { kind: "sample" };
   const url = (f: string) => `${resolved}/assets/${encodeURIComponent(f)}`;
@@ -4349,10 +4353,12 @@ function handleNativeMenu(id: string): void {
   startAgentBridge();
   // ?probe=filter＝濾鏡管線探針（真 WKWebView 診斷）：對第一個圖片與影片 block 套 a1，
   // 回報「變體有沒有生出來」「影片濾鏡影格有沒有出現」——taint／CORS 這類殼層差異只有真環境測得到
+  // 僅在本機開發環境允許診斷探針（避免公開線上版被 ?probe= 觸發本機 sendBeacon）
+  const isLocalDev = location.hostname === "localhost" || location.hostname === "127.0.0.1";
   const proj = current as Project | null;   // TS 在這裡把 current 窄化成 never（老雷），繞開
-  if (q.get("probe") === "zoom" && proj) zoomProbe();
+  if (isLocalDev && q.get("probe") === "zoom" && proj) zoomProbe();
   // ?probe=vf＝VideoFrame 載具評估：量四個關鍵成本（建格／轉移／工人讀回／主緒 putImageData）
-  if (q.get("probe") === "vf" && proj) {
+  if (isLocalDev && q.get("probe") === "vf" && proj) {
     const post = (o: Record<string, unknown>): void => {
       try { navigator.sendBeacon("http://localhost:5199/", JSON.stringify(o)); } catch { /* */ }
     };

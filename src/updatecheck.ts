@@ -6,20 +6,17 @@ import { __, __f } from "./i18n";
 // 來源＝小高工具間（GitHub Pages 回 access-control-allow-origin: *，webview 直接 fetch 得到）。
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { IS_MAC } from "./platform";
 
-const FEED = "https://qwert2813434-ctrl.github.io/tools/aligned-latest.json";
-const PAGE = "https://github.com/qwert2813434-ctrl/ALIGNED";
-const SKIP_KEY = "align.skipVersion";   // 「略過此版」記在這，出下一版才再提醒
+const RELEASES_API = "https://api.github.com/repos/raphsu/SUSUNFILM-Studio/releases/latest";
+const PAGE = "https://github.com/raphsu/SUSUNFILM-Studio/releases";
+const SKIP_KEY = "susunfilm.skipVersion";   // 「略過此版」記在這，出下一版才再提醒
 
-// url＝Mac DMG（欄位名不動：已出貨的 Mac 版都讀它）；urlWin＝Windows 安裝檔。
-// 各平台拿不到自己的連結時退到 repo 首頁，絕不把 DMG 塞給 Windows 使用者。
-interface Feed { version?: string; url?: string; urlWin?: string; notes?: string }
+interface GitHubRelease { tag_name?: string; html_url?: string; name?: string }
 
 /** 純數字比較（1.10.0 > 1.9.0），不引語意化版本套件。 */
 export function isNewer(remote: string, local: string): boolean {
-  const a = remote.split(".").map((n) => parseInt(n, 10) || 0);
-  const b = local.split(".").map((n) => parseInt(n, 10) || 0);
+  const clean = (s: string) => s.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const a = clean(remote), b = clean(local);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const x = a[i] ?? 0, y = b[i] ?? 0;
     if (x !== y) return x > y;
@@ -27,16 +24,17 @@ export function isNewer(remote: string, local: string): boolean {
   return false;
 }
 
-/** 開機自動檢查安靜跳過一切；`manual`（齒輪選單的「檢查更新」）要回結果給人看，
- *  且無視「略過此版」——人主動按了就是想知道。 */
+/** 開機自動檢查安靜跳過一切；`manual`（齒輪選單的「檢查更新」）要回結果給人看。 */
 export async function checkUpdate(manual = false): Promise<"update" | "latest" | "error"> {
   try {
-    const [r, local] = await Promise.all([fetch(FEED, { cache: "no-store" }), getVersion()]);
+    const [r, local] = await Promise.all([fetch(RELEASES_API, { cache: "no-store" }), getVersion()]);
+    if (r.status === 404) return "latest";   // 尚未發佈 GitHub Release＝目前即最新
     if (!r.ok) return "error";
-    const d = (await r.json()) as Feed;
-    if (!d.version || !isNewer(d.version, local)) return "latest";
-    if (!manual && localStorage.getItem(SKIP_KEY) === d.version) return "update";
-    banner(d.version, d.notes ?? "", IS_MAC ? d.url : d.urlWin);
+    const d = (await r.json()) as GitHubRelease;
+    const ver = d.tag_name?.replace(/^v/i, "") ?? "";
+    if (!ver || !isNewer(ver, local)) return "latest";
+    if (!manual && localStorage.getItem(SKIP_KEY) === ver) return "update";
+    banner(ver, d.name ?? "", d.html_url || PAGE);
     return "update";
   } catch { return "error"; /* 離線或網路不通：開機路徑安靜跳過 */ }
 }
