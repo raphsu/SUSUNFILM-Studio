@@ -90,8 +90,103 @@ const textSheetArea = $<HTMLTextAreaElement>("#textSheetArea");
 const textSheetSizeVal = $<HTMLSpanElement>("#textSheetSizeVal");
 const textSheetColors = $<HTMLDivElement>("#textSheetColors");
 const contentDoneBar = $<HTMLDivElement>("#contentDoneBar");
+const coachBar = $<HTMLDivElement>("#coachBar");
+const coachBadge = $<HTMLSpanElement>("#coachBadge");
+const coachTxt = $<HTMLSpanElement>("#coachTxt");
+const coachAct = $<HTMLButtonElement>("#coachAct");
+const coachClose = $<HTMLButtonElement>("#coachClose");
 const inApp = isTauri();
 const isMobileUi = () => window.innerWidth <= 820 || matchMedia("(pointer: coarse)").matches;
+
+// ── 新手 3 步驟即時引導（放照片 → 改文字 → 匯出存相簿）──
+const COACH_DONE_KEY = "susun.coachDone";
+let coachStep: 0 | 1 | 2 | 3 = localStorage.getItem(COACH_DONE_KEY) === "1" ? 3 : 0;
+
+function syncCoach(): void {
+  const blocked = coachStep >= 3
+    || !current
+    || contentDoneBar.classList.contains("on")
+    || textSheet.classList.contains("on")
+    || (typeof inspEl !== "undefined" && inspEl.classList.contains("mobile-open"));
+  coachBar.classList.toggle("on", !blocked);
+  if (blocked) return;
+  if (coachStep === 0) {
+    coachBadge.textContent = "1/3";
+    coachTxt.textContent = "點相框放入照片（支援一次多選）";
+    coachAct.textContent = "跳去相框";
+  } else if (coachStep === 1) {
+    coachBadge.textContent = "2/3";
+    coachTxt.textContent = "照片放好了！點畫布文字改標題";
+    coachAct.textContent = "去改標題";
+  } else {
+    coachBadge.textContent = "3/3";
+    coachTxt.textContent = "排版完成！點「匯出」存進相簿";
+    coachAct.textContent = "馬上匯出";
+  }
+}
+
+function advanceCoach(completedStep: 0 | 1 | 2): void {
+  if (coachStep !== completedStep) return;
+  coachStep = (completedStep + 1) as 1 | 2 | 3;
+  if (coachStep >= 3) localStorage.setItem(COACH_DONE_KEY, "1");
+  syncCoach();
+}
+
+function restartCoach(): void {
+  localStorage.removeItem(COACH_DONE_KEY);
+  coachStep = 0;
+  syncCoach();
+  showToast("已重新開啟新手 3 步驟導覽");
+}
+
+coachBar.addEventListener("pointerdown", (e) => e.stopPropagation());
+coachClose.addEventListener("click", (e) => {
+  e.stopPropagation();
+  coachStep = 3;
+  localStorage.setItem(COACH_DONE_KEY, "1");
+  syncCoach();
+});
+coachAct.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!current) return;
+  if (coachStep === 0) {
+    // 優先找第一個空白相框；若全滿則找第一個圖片框
+    const emptySlot = current.blocks
+      .filter((k) => !k.locked && (k.content.type === "image" || k.content.type === "video") && !k.content.media.assetFileName)
+      .sort((a, b) => a.frame.x - b.frame.x || a.frame.y - b.frame.y)[0]
+      ?? current.blocks.find((k) => !k.locked && (k.content.type === "image" || k.content.type === "video"));
+    if (emptySlot) {
+      const pg = pageIndexForX(current, emptySlot.frame.x + emptySlot.frame.w / 2);
+      editor.focusPage(pg);
+      strip.setActive(pg);
+      editor.select(emptySlot.id);
+      buildSelbar(); selbarFollow();
+      showToast("點一下綠色按鈕「點此放入照片」就能選圖囉");
+    }
+  } else if (coachStep === 1) {
+    // 找封面或目前頁面上字級最大的標題文字
+    const texts = current.blocks
+      .filter((k) => !k.locked && (k.content.type === "text" || k.content.type === "textFlow"))
+      .sort((a, b) => {
+        const sa = a.content.type === "text" || a.content.type === "textFlow" ? (a.content.text.fontSize ?? 32) : 0;
+        const sb = b.content.type === "text" || b.content.type === "textFlow" ? (b.content.text.fontSize ?? 32) : 0;
+        return sb - sa;
+      });
+    const titleBlk = texts[0];
+    if (titleBlk) {
+      const pg = pageIndexForX(current, titleBlk.frame.x + titleBlk.frame.w / 2);
+      editor.focusPage(pg);
+      strip.setActive(pg);
+      editor.select(titleBlk.id);
+      buildSelbar(); selbarFollow();
+      if (isMobileUi()) openTextSheet(titleBlk);
+      else editor.startEdit(titleBlk);
+    }
+  } else if (coachStep === 2) {
+    advanceCoach(2);
+    $<HTMLButtonElement>("#export").click();
+  }
+});
 
 let toastTimer = 0;
 function showToast(msg: string, isErr = false): void {
@@ -301,7 +396,7 @@ slotCta.addEventListener("click", (e) => {
   e.stopPropagation();
   const sel = editor.getSelected();
   if (!sel || (sel.content.type !== "image" && sel.content.type !== "video")) return;
-  pickMediaForBlock(sel).catch((x) => {
+  pickMediaForBlock(sel, true).catch((x) => {
     showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true);
   });
 });
@@ -345,6 +440,7 @@ function openTextSheet(b: Block): void {
   textSheet.classList.add("on");
   selbar.classList.remove("on");
   textCta.classList.remove("on");
+  syncCoach();
   // 同步 focus（必須在原生 click 手勢內同步執行，iOS Safari 才會立刻跳出鍵盤）
   textSheetArea.focus();
   if (t.text === __("雙擊編輯文字") || t.text === __("點此輸入文字")) {
@@ -379,9 +475,11 @@ function closeTextSheet(commitChange: boolean): void {
       scheduleThumbs();
       commit("textedit");
       showToast("已更新文字");
+      advanceCoach(1);
     }
   }
   buildSelbar(); selbarFollow();
+  syncCoach();
 }
 
 textCta.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -472,6 +570,7 @@ editor.onTextEdited = () => {
   scheduleThumbs();
   commit("textedit");
   buildSelbar(); selbarFollow();   // 行內編輯時讓位收起來的晶片要自己回來
+  advanceCoach(1);
 };
 
 // ── 專案載入 ──────────────────────────────────────────────────────────
@@ -666,14 +765,16 @@ function applySnapshot(s: string, scheduleSave = true): void {
 }
 
 function undo(scheduleSave = true): void {
-  if (!undoStack.length) return;
+  if (!undoStack.length) { showToast("已經是最初狀態囉"); return; }
   redoStack.push(committed);
   applySnapshot(undoStack.pop()!, scheduleSave);
+  showToast("已復原上一步");
 }
 function redo(scheduleSave = true): void {
-  if (!redoStack.length) return;
+  if (!redoStack.length) { showToast("沒有可重做的步驟"); return; }
   undoStack.push(committed);
   applySnapshot(redoStack.pop()!, scheduleSave);
+  showToast("已重做");
 }
 
 function updateDirty(scheduleSave = true): void {
@@ -1627,21 +1728,32 @@ async function embedFileIntoBlock(b: Block, file: File): Promise<void> {
 
 /** 空欄位填圖／既有媒體換檔。裁切與拉直重置（屬於舊圖，iOS 同款）；
  *  遮罩／描邊／濾鏡／排開設定保留。選了影片會自動抓海報並轉型。 */
-async function pickMediaForBlock(b: Block): Promise<void> {
+async function pickMediaForBlock(b: Block, allowMulti = false): Promise<void> {
   if (b.content.type !== "image" && b.content.type !== "video") return;
   if (!current) return;
   if (!inApp) {
-    const files = await pickBrowserImageFiles(false);
+    const files = await pickBrowserImageFiles(allowMulti);
     if (!files.length) return;
-    showToast(`正在嵌入照片：${files[0].name}…`);
+    showToast(files.length > 1 ? `正在自動填入 ${files.length} 張照片…` : `正在嵌入照片：${files[0].name}…`);
     await embedFileIntoBlock(b, files[0]);
+    let filled = 1;
+    if (files.length > 1) {
+      const otherEmptySlots = current.blocks
+        .filter((k) => k.id !== b.id && !k.locked && (k.content.type === "image" || k.content.type === "video") && !k.content.media.assetFileName)
+        .sort((a, b2) => a.frame.x - b2.frame.x || a.frame.y - b2.frame.y);
+      for (let i = 1; i < files.length && i - 1 < otherEmptySlots.length; i++) {
+        await embedFileIntoBlock(otherEmptySlots[i - 1], files[i]);
+        filled++;
+      }
+    }
     if (window.innerWidth <= 820) setMobileInspector(false);
     editor.refresh();
     buildSelbar(); selbarFollow();
     inspector.show(current, b);
     scheduleThumbs();
     commit("replaceMedia");
-    showToast(`已嵌入照片：${files[0].name}`);
+    showToast(filled > 1 ? `已自動填入 ${filled} 格相框！` : `已嵌入照片：${files[0].name}`);
+    advanceCoach(0);
     return;
   }
   const dir = assetsDir();
@@ -1923,6 +2035,7 @@ function show(p: Project, a?: LoadedAssets, videoSrc?: (file: string) => string)
     if (b.content.type !== "image" && b.content.type !== "video") continue;
     if (isParamSig(filterSig(b.content.media))) void ensureVariantFor(b);
   }
+  syncCoach();
 }
 
 function renderOpts() {
@@ -2520,6 +2633,7 @@ editor.onGuidesChanged = () => {
 
 editor.onContentMode = (on) => {
   contentDoneBar.classList.toggle("on", on);
+  syncCoach();
   if (on) {
     showToast(__("搬照片模式：拖曳移動、雙指或 ＋／－ 縮放框內畫面"));
     meta.textContent = __("搬照片模式：拖曳＝移動、滾輪或捏合（＋／－）＝改框裡的大小，Esc 離開");
@@ -2628,9 +2742,10 @@ function renderSusunTemplates(): void {
       `<div class="pg-mini" style="background:${bg}"><div style="height:45%;margin:14% 12% 0;border-radius:1.5px;background:${bg === "#141312" || bg === "#181715" || bg === "#1C1B19" || bg === "#161513" ? "rgba(255,255,255,.14)" : "rgba(31,29,26,.12)"}"></div></div>`,
     ).join("");
     const isLightAccent = t.previewAccent.toUpperCase() === "#CCFF00" || t.previewAccent.toUpperCase() === "#E5FF3D";
+    const recHtml = t.key === "susun:tohoku-travel" ? `<span class="rec-badge">新手推薦 ★</span>` : "";
     card.innerHTML =
       `<div class="preview" style="background:${t.previewBg};color:${t.previewInk}">` +
-        `<span class="tag" style="background:${t.previewAccent};color:${isLightAccent ? "#121512" : "#FDFBF7"}">${t.tag}</span>` +
+        `<div class="tag-row"><span class="tag" style="background:${t.previewAccent};color:${isLightAccent ? "#121512" : "#FDFBF7"}">${t.tag}</span>${recHtml}</div>` +
         `<div class="strip-mock">${minis}</div>` +
       `</div>` +
       `<div class="body">` +
@@ -2929,6 +3044,13 @@ function syncSheet(): void {
   dots.style.display = mode === "single" ? "flex" : "none";
   [...dots.children].forEach((d, i) => d.classList.toggle("on", i === cur));
   $<HTMLButtonElement>("#saveCur").style.display = mode === "single" ? "" : "none";
+  if (isMobileUi()) {
+    $<HTMLButtonElement>("#saveCur").textContent = `存第 ${cur + 1} 張進相簿`;
+    $<HTMLButtonElement>("#saveAll").textContent = `全部存入（${shots.length} 張）`;
+  } else {
+    $<HTMLButtonElement>("#saveCur").textContent = __("下載這頁");
+    $<HTMLButtonElement>("#saveAll").textContent = __("全部下載");
+  }
   for (const b of $<HTMLSpanElement>("#modes").querySelectorAll("button")) {
     b.classList.toggle("on", b.dataset.mode === mode);
   }
@@ -2937,7 +3059,7 @@ function syncSheet(): void {
   $<HTMLDivElement>("#hint").textContent =
     mode === "single"
       ? (isMobileUi()
-        ? __f("第 {cur} ／ {total} 張・左右滑動或點圓點翻頁{tail}", { cur: cur + 1, total: shots.length, tail })
+        ? __f("第 {cur} ／ {total} 張・左右滑動切頁（點存圖 → 選「儲存影像」）{tail}", { cur: cur + 1, total: shots.length, tail })
         : __f("第 {cur} ／ {total} 張・← → 翻頁{tail}", { cur: cur + 1, total: shots.length, tail }))
     : mode === "joined" ? __f("頁貼著頁・檢查跨頁圖在接縫處對不對得齊{tail}", { tail })
     : __f("一頁一張卡・多圖貼文的樣子{tail}", { tail });
@@ -3004,6 +3126,7 @@ function buildShots(): void {
 
 $<HTMLButtonElement>("#export").addEventListener("click", () => {
   if (!current) return;
+  advanceCoach(2);
   cur = 0;
   buildShots();
   syncPngOpts();
@@ -3552,6 +3675,7 @@ async function addPhoto(): Promise<Block | null> {
       showToast(files.length === 1
         ? `已嵌入照片：${files[0].name}`
         : `已嵌入 ${filled} 格相框${extraLast ? `，另新增 ${files.length - filled} 張` : ""}`);
+      advanceCoach(0);
       return null;
     }
 
@@ -3843,7 +3967,7 @@ function deleteSelected(): void {
   const blocks = sel.filter((b) => !b.locked);
   if (!current || !blocks.length) {
     // 全部都鎖著＝按了沒反應，講一聲（原本是靜靜什麼都不做）
-    if (sel.length) meta.textContent = __("元件已鎖定，先解鎖才能刪除");
+    if (sel.length) showToast(__("元件已鎖定，先點鎖頭解鎖才能刪除"));
     return;
   }
   const ids = new Set(blocks.map((b) => b.id));
@@ -3852,6 +3976,7 @@ function deleteSelected(): void {
   editor.refresh();
   scheduleThumbs();
   commit("delete");
+  showToast("已刪除元件（點上方 ↩ 可復原）");
 }
 
 // ── 跨專案剪貼簿（2026-08-14）：⌘C／⌘V，素材連檔案一起過去 ──────────────
@@ -4137,6 +4262,7 @@ $<HTMLButtonElement>("#gearBtn").addEventListener("click", (e) => {
     { label: __("關於 SUSUNFILM Studio"), icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M6 4.5v11M14 4.5v11"/></svg>', run: () => {
       window.alert("SUSUNFILM Studio｜蘇珊日常排版工作檯\n\n專為 Susunfilm 蘇珊日常（@SueRaph・小蘇 & 小珊）量身打造的跨頁對齊排版 App。\n\n核心排版引擎改編自開源專案 ALIGNED（GPL-3.0，原作者 Armin Kao），並保留 GPL-3.0 授權。");
     } },
+    { label: __("新手 3 步驟導覽"), icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v14M3 10h14"/></svg>', run: () => restartCoach() },
     { label: __("操作導覽（帶著做一次）"), icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M12.5 7.5l-1.6 4.2-4.2 1.6 1.6-4.2z"/></svg>', run: () => {
       openSample("/samples/intro").then(() => startTour(buildTour())).catch(() => { /* 開不到樣本就不開導覽 */ });
     } },
@@ -4192,6 +4318,7 @@ function setMobileInspector(open: boolean): void {
   inspToggleBtn.classList.toggle("on", open);
   inspCloseBtn.classList.toggle("on", open);
   placeSelbar();
+  syncCoach();
 }
 inspToggleBtn.addEventListener("click", () => {
   setMobileInspector(!inspEl.classList.contains("mobile-open"));

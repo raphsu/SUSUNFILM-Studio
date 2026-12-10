@@ -205,6 +205,38 @@
   #contentDoneBar button.primary {
     background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
   }
+  /* 新手 3 步驟即時引導膠囊（不擋畫布操作，做完自動進下一步，點 ✕ 永久收起） */
+  #coachBar {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    z-index: 6; display: none; align-items: center; gap: 8px;
+    max-width: calc(100% - 20px); padding: 6px 8px 6px 12px; border-radius: 999px;
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+    backdrop-filter: blur(12px);
+    box-shadow: 0 6px 22px rgba(0,0,0,.32);
+    font-size: 12px; color: var(--ink);
+  }
+  #coachBar.on { display: inline-flex; }
+  #coachBar .step-badge {
+    flex: none; padding: 2px 7px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent); font-weight: 700; font-size: 11px; letter-spacing: .04em;
+  }
+  #coachBar .coach-txt {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--ink); font-size: 12px;
+  }
+  #coachBar .coach-act {
+    flex: none; border: none; border-radius: 999px; padding: 5px 11px;
+    background: var(--accent); color: var(--accent-ink);
+    font: 700 11.5px/1.2 inherit; cursor: pointer; white-space: nowrap;
+  }
+  #coachBar .coach-x {
+    flex: none; border: none; background: transparent; color: var(--ink2);
+    width: 24px; height: 24px; border-radius: 999px; cursor: pointer;
+    display: grid; place-items: center; font-size: 14px; padding: 0;
+  }
+  #coachBar .coach-x:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
   /* 手機版浮動狀態提示（因小螢幕隱藏頂部 #meta，用底部膠囊即時回饋嵌入／錯誤狀態） */
   #mobileToast {
     position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom));
@@ -387,6 +419,34 @@
   #home .brandsub { font-size: 12.5px; color: var(--ink2); margin-top: 5px; letter-spacing: .06em; }
   #home .handle { font-size: 11.5px; color: #F2F3EE; letter-spacing: .12em;
                   padding: 4px 12px; border-radius: 999px; border: 1px solid transparent; background: var(--plum); }
+  /* 新手 3 步驟上手卡：一眼看懂怎麼用，無門檻直接開始 */
+  #quickstart {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+    margin: 20px 0 4px;
+  }
+  .qs-step {
+    display: flex; align-items: flex-start; gap: 9px;
+    padding: 11px 12px; border-radius: 12px;
+    background: var(--card); border: 1px solid var(--line);
+  }
+  .qs-num {
+    flex: none; width: 22px; height: 22px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent); font-size: 12px; font-weight: 700;
+    display: grid; place-items: center;
+  }
+  .qs-t { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+  .qs-s { font-size: 11.5px; color: var(--ink2); margin-top: 2px; line-height: 1.4; }
+  .privacy-note {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+    font-size: 11.5px; color: var(--ink2);
+  }
+  .tplcard .preview .tag-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
+  .tplcard .preview .rec-badge {
+    font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(255,255,255,.14); color: #F2F3EE; backdrop-filter: blur(4px);
+    white-space: nowrap;
+  }
   #homeacts { display: flex; gap: 10px; flex-wrap: wrap; margin: 24px 0 8px; }
   #homeacts button { display: flex; align-items: center; gap: 9px;
     font: inherit; font-size: 13px; padding: 11px 19px; cursor: pointer;
@@ -766,6 +826,10 @@
     cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.35);
   }
   #iosShareReady.on { display: inline-flex; align-items: center; gap: 6px; }
+  /* 平板／窄筆電視窗（≤1080px）：先收起匯出畫廊的次要資訊，確保下載與關閉鍵不跑出右緣 */
+  @media (max-width: 1080px) {
+    #sheet #sheetTitle, #sheet #sheetSub, #sheet #zoomctl { display: none !important; }
+  }
   @media (max-width: 820px) {
     header {
       padding: max(8px, env(safe-area-inset-top)) 6px 8px; gap: 4px;
@@ -849,6 +913,10 @@
     #homeacts { margin: 18px 0 8px; gap: 8px; }
     #homeacts button { padding: 11px 16px; font-size: 13.5px; }
     #homeacts .k { display: none; }
+    #quickstart { grid-template-columns: 1fr; gap: 7px; margin: 14px 0 4px; }
+    .qs-step { padding: 9px 11px; }
+    #coachBar { max-width: calc(100% - 14px); padding: 6px 7px 6px 10px; gap: 6px; }
+    #coachBar .coach-txt { font-size: 11.5px; }
     #tplgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .tplcard .preview { height: 92px; padding: 9px; }
     .tplcard .preview .pg-mini { height: 32px; }
@@ -936,14 +1004,20 @@
   <div id="body">
     <canvas id="canvas"></canvas>
     <div id="selbar"></div>
-    <button id="slotCta" type="button" title="從相簿挑選照片嵌入此相框">
+    <button id="slotCta" type="button" title="從相簿挑選照片嵌入此相框（可一次多選自動填框）">
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.3" cy="8.2" r="1.25"/><path d="M3.4 13.6l3.8-2.9 3.4 2.5 2.4-1.7 3.6 2.5"/></svg>
-      <span>點此嵌入照片</span>
+      <span>點此放入照片</span>
     </button>
     <button id="textCta" type="button" title="編輯這段文字內容">
       <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.2 3.8l4 4L8 16H4v-4z"/><path d="M10.5 5.5l4 4"/></svg>
       <span>編輯文字</span>
     </button>
+    <div id="coachBar" role="region" aria-label="新手 3 步驟導覽">
+      <span class="step-badge" id="coachBadge">1/3</span>
+      <span class="coach-txt" id="coachTxt">點空白相框放入照片</span>
+      <button class="coach-act" id="coachAct" type="button">跳去相框</button>
+      <button class="coach-x" id="coachClose" type="button" title="關閉新手導覽">×</button>
+    </div>
     <div id="contentDoneBar">
       <span>搬移框內照片</span>
       <button id="contentZoomOut" type="button" title="縮小框內照片">－</button>
@@ -999,13 +1073,28 @@
         </div>
         <div class="handle">@susunfilm · @raphsu · @styla77</div>
       </div>
+      <div id="quickstart" aria-label="3 步驟快速上手">
+        <div class="qs-step">
+          <span class="qs-num">1</span>
+          <div><div class="qs-t">挑一套喜歡的主題範本</div><div class="qs-s">點下方任一張卡片就能馬上開始，不用從零排版</div></div>
+        </div>
+        <div class="qs-step">
+          <span class="qs-num">2</span>
+          <div><div class="qs-t">點相框放照片・點文字改字</div><div class="qs-s">支援一次多選照片自動填滿多頁，做錯隨時點 ↩ 復原</div></div>
+        </div>
+        <div class="qs-step">
+          <span class="qs-num">3</span>
+          <div><div class="qs-t">點右上「匯出」存進相簿</div><div class="qs-s">自動切成剛好發 IG 的高解析單張圖片</div></div>
+        </div>
+      </div>
       <div id="homeacts">
         <button id="homeNew" class="primary"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 3.5H5.8A1.3 1.3 0 004.5 4.8v10.4a1.3 1.3 0 001.3 1.3h8.4a1.3 1.3 0 001.3-1.3V7.5z"/><path d="M11.5 3.5v4h4"/></svg>開新專案<span class="k">⌘N</span></button>
         <button id="homeOpen"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14.5V5.5A1.5 1.5 0 014.5 4h3.2L9.4 6h6.1A1.5 1.5 0 0117 7.5v1"/><path d="M3 14.5L4.6 9.2A1.5 1.5 0 016 8.1h10.9a1 1 0 01.96 1.28l-1.36 4.55a1.5 1.5 0 01-1.44 1.07H3z"/></svg>開啟專案…<span class="k">⌘O</span></button>
         <button id="homeTextLib"></button>
       </div>
-      <div class="samples">提示：直接點擊下方任一範本即可開始排版，或拖曳照片進畫布即時填圖。<a data-sample="/samples/intro">功能導覽（8 頁）</a>　<a data-sample="/samples/wrap">文繞圖示範</a></div>
-      <h3><span>SUSUNFILM 專屬範本庫</span><span style="letter-spacing:.06em;font-weight:400">點選開啟 · 空白相框點一下即可填入照片</span></h3>
+      <div class="privacy-note">🔒 免費免登入・100% 本機處理，你的照片不會上傳到任何伺服器</div>
+      <div class="samples">想先看示範？<a data-sample="/samples/intro">功能導覽（8 頁）</a>　<a data-sample="/samples/wrap">文繞圖示範</a></div>
+      <h3><span>SUSUNFILM 專屬範本庫</span><span style="letter-spacing:.04em;font-weight:400">點卡片直接開始 · 點相框即可放進照片</span></h3>
       <div id="tplgrid"></div>
       <h3>最近專案</h3>
       <div id="recentgrid"></div>
