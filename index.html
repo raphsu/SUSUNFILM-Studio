@@ -121,8 +121,8 @@
     box-shadow: 0 3px 12px color-mix(in srgb, var(--accent) 34%, transparent);
   }
   #selbar button.primary:hover { color: var(--accent-ink); filter: brightness(1.06); }
-  /* 空白相框中央的一鍵「嵌入照片」膠囊（手機 / 桌機都吃原生 click，iOS Safari 100% 開相簿） */
-  #slotCta {
+  /* 空白相框中央的一鍵「嵌入照片」與選中文字的「編輯文字」膠囊（原生 click → iOS 100% 觸發） */
+  #slotCta, #textCta {
     position: absolute; z-index: 6; display: none; align-items: center; gap: 6px;
     transform: translate(-50%, -50%);
     padding: 9px 16px; border-radius: 999px; border: none;
@@ -132,8 +132,61 @@
     box-shadow: 0 6px 22px rgba(0,0,0,.38), 0 0 0 1px rgba(0,0,0,.12);
     transition: transform .13s ease, filter .13s ease;
   }
-  #slotCta.on { display: inline-flex; }
-  #slotCta:active { transform: translate(-50%, -50%) scale(.95); }
+  #slotCta.on, #textCta.on { display: inline-flex; }
+  #slotCta:active, #textCta:active { transform: translate(-50%, -50%) scale(.95); }
+  /* 手機／快速文字編輯面板：固定靠螢幕上方（永遠不被 iPhone 鍵盤遮住），textarea 17px 防止 iOS 自動縮放 */
+  #textSheet {
+    position: fixed; inset: 0; z-index: 26; display: none;
+    align-items: flex-start; justify-content: center;
+    padding: max(14px, calc(env(safe-area-inset-top) + 10px)) 12px 16px;
+    background: rgba(0,0,0,.46); backdrop-filter: blur(4px);
+  }
+  #textSheet.on { display: flex; }
+  #textSheetCard {
+    width: min(460px, 100%); border-radius: 16px;
+    background: var(--card); border: 1px solid var(--line);
+    box-shadow: 0 18px 44px rgba(0,0,0,.46);
+    padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  #textSheetHead {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  #textSheetHead .ttl { font-size: 13px; font-weight: 600; color: var(--ink2); }
+  #textSheetHead .acts { display: flex; gap: 6px; }
+  #textSheetHead button {
+    border: 1px solid var(--line); background: var(--chrome); color: var(--ink);
+    border-radius: 999px; padding: 6px 13px; font: 600 13px/1.2 inherit; cursor: pointer;
+  }
+  #textSheetHead button.primary {
+    background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+  }
+  #textSheetArea {
+    width: 100%; min-height: 96px; max-height: 28vh; resize: none;
+    padding: 10px 12px; border-radius: 11px;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+    background: var(--chrome); color: var(--ink);
+    font: 400 17px/1.55 "PingFang TC", system-ui, sans-serif;
+    outline: none; -webkit-appearance: none;
+  }
+  #textSheetTools {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  #textSheetTools .grp { display: inline-flex; align-items: center; gap: 5px; }
+  #textSheetTools button.sz {
+    min-width: 34px; height: 30px; padding: 0 9px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--chrome); color: var(--ink);
+    font: 600 13px/1 inherit; cursor: pointer;
+  }
+  #textSheetSizeVal {
+    min-width: 38px; text-align: center; font-size: 12px; color: var(--ink2);
+    font-variant-numeric: tabular-nums;
+  }
+  #textSheetColors { display: inline-flex; align-items: center; gap: 6px; }
+  #textSheetColors button.sw {
+    width: 24px; height: 24px; border-radius: 999px; padding: 0; cursor: pointer;
+    border: 2px solid rgba(255,255,255,.22);
+  }
+  #textSheetColors button.sw.on { border-color: var(--accent); transform: scale(1.12); }
   /* 搬照片模式浮動控制條（讓無鍵盤的手機也能縮放框內照片與按「完成」） */
   #contentDoneBar {
     position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
@@ -714,7 +767,7 @@
     #inspToggleBtn { display: inline-flex; padding: 0 10px !important; font-size: 12px; }
     #selbar { gap: 8px; }
     #selbar button { width: 38px; height: 38px; }
-    #slotCta { padding: 11px 18px; font-size: 13.5px; }
+    #slotCta, #textCta { padding: 11px 18px; font-size: 13.5px; }
     #ctxmenu { max-width: calc(100vw - 20px); max-height: 68vh; overflow-y: auto; }
     #ctxmenu button { gap: 10px; white-space: nowrap; }
     #ctxmenu .k { font-size: 10.5px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -807,6 +860,10 @@
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.3" cy="8.2" r="1.25"/><path d="M3.4 13.6l3.8-2.9 3.4 2.5 2.4-1.7 3.6 2.5"/></svg>
       <span>點此嵌入照片</span>
     </button>
+    <button id="textCta" type="button" title="編輯這段文字內容">
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.2 3.8l4 4L8 16H4v-4z"/><path d="M10.5 5.5l4 4"/></svg>
+      <span>編輯文字</span>
+    </button>
     <div id="contentDoneBar">
       <span>搬移框內照片</span>
       <button id="contentZoomOut" type="button" title="縮小框內照片">－</button>
@@ -815,6 +872,32 @@
     </div>
     <div id="inspBackdrop"></div>
     <aside id="inspector"></aside>
+  </div>
+  <div id="textSheet" role="dialog" aria-modal="true" aria-label="編輯文字">
+    <div id="textSheetCard">
+      <div id="textSheetHead">
+        <span class="ttl">編輯文字（即時預覽）</span>
+        <div class="acts">
+          <button id="textSheetCancel" type="button">取消</button>
+          <button id="textSheetDone" type="button" class="primary">完成</button>
+        </div>
+      </div>
+      <textarea id="textSheetArea" rows="3" placeholder="輸入文字內容…" autocomplete="off"></textarea>
+      <div id="textSheetTools">
+        <div class="grp">
+          <button id="textSheetMinus" class="sz" type="button" title="縮小字級">A−</button>
+          <span id="textSheetSizeVal">48</span>
+          <button id="textSheetPlus" class="sz" type="button" title="放大字級">A＋</button>
+        </div>
+        <div id="textSheetColors" aria-label="快速套色">
+          <button class="sw" type="button" data-hex="F2F3EE" title="暖白" style="background:#F2F3EE"></button>
+          <button class="sw" type="button" data-hex="CCFF00" title="螢光萊姆綠" style="background:#CCFF00"></button>
+          <button class="sw" type="button" data-hex="E5FF3D" title="螢光黃綠" style="background:#E5FF3D"></button>
+          <button class="sw" type="button" data-hex="181A17" title="暗房炭黑" style="background:#181A17"></button>
+          <button class="sw" type="button" data-hex="5E4F6E" title="霧梅紫" style="background:#5E4F6E"></button>
+        </div>
+      </div>
+    </div>
   </div>
   <div id="mobileToast" role="status" aria-live="polite"></div>
   <div id="strip"></div>

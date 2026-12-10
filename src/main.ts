@@ -84,8 +84,14 @@ const meta = $<HTMLSpanElement>("#meta");
 const info = $<HTMLSpanElement>("#info");
 const mobileToast = $<HTMLDivElement>("#mobileToast");
 const slotCta = $<HTMLButtonElement>("#slotCta");
+const textCta = $<HTMLButtonElement>("#textCta");
+const textSheet = $<HTMLDivElement>("#textSheet");
+const textSheetArea = $<HTMLTextAreaElement>("#textSheetArea");
+const textSheetSizeVal = $<HTMLSpanElement>("#textSheetSizeVal");
+const textSheetColors = $<HTMLDivElement>("#textSheetColors");
 const contentDoneBar = $<HTMLDivElement>("#contentDoneBar");
 const inApp = isTauri();
+const isMobileUi = () => window.innerWidth <= 820 || matchMedia("(pointer: coarse)").matches;
 
 let toastTimer = 0;
 function showToast(msg: string, isErr = false): void {
@@ -165,7 +171,7 @@ function buildSelbar(): void {
   selbar.textContent = "";
   // 偏好裡關掉＝整組不出現（動作都還在右鍵選單與檢視器裡，不是把功能拿掉）
   if (!getUIPrefs().selbar || !sel.length || !current) {
-    selbarLive = false; selbar.classList.remove("on"); slotCta.classList.remove("on"); return;
+    selbarLive = false; selbar.classList.remove("on"); slotCta.classList.remove("on"); textCta.classList.remove("on"); return;
   }
   const locked = sel.every((b) => b.locked);
   // 選到單張圖片／影片框＝第一顆給醒目螢光綠「嵌入／更換照片」，手機與桌機都能一鍵開相簿填圖
@@ -176,6 +182,14 @@ function buildSelbar(): void {
       pickMediaForBlock(mediaBlk).catch((x) => {
         showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true);
       });
+    }, "primary", false));
+  }
+  // 選到單個文字框＝第一顆給醒目螢光綠「編輯文字」，手機開鍵盤友善面板、桌機原地行內編輯
+  if (!locked && sel.length === 1 && (sel[0].content.type === "text" || sel[0].content.type === "textFlow")) {
+    const txtBlk = sel[0];
+    selbar.append(selbarButton("draw", __("編輯文字"), () => {
+      if (isMobileUi()) openTextSheet(txtBlk);
+      else editor.startEdit(txtBlk);
     }, "primary", false));
   }
   // 選到一張塗鴉＝第一顆給「續畫」，直接回去畫那張（等同 B 鍵、等同檢視器那顆）。
@@ -214,21 +228,29 @@ function buildSelbar(): void {
 /** 定位：直立貼在選取框**右側外面**、頂端對齊（參考影片的擺法）。
  *  右邊擠不下就翻到左側；上下夾在畫布內。 */
 function placeSelbar(): void {
-  if (!selbarLive) { slotCta.classList.remove("on"); return; }
-  // 行內編輯文字／作畫中都讓位（不動 selbarLive——結束後會重建）
-  if (editor.editingText || editor.doodle) {
+  if (!selbarLive) { slotCta.classList.remove("on"); textCta.classList.remove("on"); return; }
+  // 行內編輯文字／作畫中／開啟文字編輯面板時都讓位（不動 selbarLive——結束後會重建）
+  if (editor.editingText || editor.doodle || textSheet.classList.contains("on")) {
     selbar.classList.remove("on");
     slotCta.classList.remove("on");
+    textCta.classList.remove("on");
     return;
   }
   const r = editor.selectionScreenRect();
-  if (!r) { selbarLive = false; selbar.classList.remove("on"); slotCta.classList.remove("on"); return; }
+  if (!r) {
+    selbarLive = false;
+    selbar.classList.remove("on");
+    slotCta.classList.remove("on");
+    textCta.classList.remove("on");
+    return;
+  }
   const cw = canvasEl.clientWidth, ch = canvasEl.clientHeight;
   // 選取整個滑出可視範圍＝收起來。夾在邊緣的話，那顆垃圾桶會刪掉**看不見的東西**
   // （2026-09-01 發版審查）。回到視野內下一幀自己會再出來。
   if (r.x + r.w < 0 || r.x > cw || r.y + r.h < 0 || r.y > ch) {
     selbar.classList.remove("on");
     slotCta.classList.remove("on");
+    textCta.classList.remove("on");
     return;
   }
   const bw = selbar.offsetWidth || 32, bh = selbar.offsetHeight || 32;
@@ -257,6 +279,21 @@ function placeSelbar(): void {
   } else {
     slotCta.classList.remove("on");
   }
+
+  // 手機／觸控選到文字框時，在文字框下方（或上方）浮出「編輯文字」大膠囊，一鍵喚出鍵盤輸入面板
+  const editableText = isMobileUi() && sel.length === 1 && !sel[0].locked
+    && (sel[0].content.type === "text" || sel[0].content.type === "textFlow");
+  if (editableText) {
+    const cx = Math.max(68, Math.min(cw - 68, r.x + r.w / 2));
+    const belowY = r.y + r.h + 30;
+    const aboveY = r.y - 30;
+    const cy = belowY <= ch - 28 ? belowY : Math.max(28, aboveY);
+    textCta.style.left = `${Math.round(cx)}px`;
+    textCta.style.top = `${Math.round(cy)}px`;
+    textCta.classList.add("on");
+  } else {
+    textCta.classList.remove("on");
+  }
 }
 
 slotCta.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -267,6 +304,132 @@ slotCta.addEventListener("click", (e) => {
   pickMediaForBlock(sel).catch((x) => {
     showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true);
   });
+});
+
+// ── 手機／快速文字編輯面板（17px 原生 textarea，100% 相容 iOS 鍵盤與注音輸入法）──
+let textSheetCtx: {
+  block: Block;
+  origText: string;
+  origSize: number | undefined;
+  origColor: string | undefined;
+  origInkColor: string | undefined;
+} | null = null;
+
+function syncTextSheetTools(): void {
+  if (!textSheetCtx || !current) return;
+  const c = textSheetCtx.block.content;
+  if (c.type !== "text" && c.type !== "textFlow") return;
+  const sz = Math.round(c.text.fontSize ?? current.canvasWidth * 0.045);
+  textSheetSizeVal.textContent = `${sz}`;
+  const curHex = (c.text.colorHex ?? "").replace(/^#/, "").toUpperCase();
+  textSheetColors.querySelectorAll<HTMLButtonElement>("button.sw").forEach((sw) => {
+    sw.classList.toggle("on", (sw.dataset.hex ?? "").toUpperCase() === curHex);
+  });
+}
+
+function openTextSheet(b: Block): void {
+  if (!current || b.locked) return;
+  if (b.content.type !== "text" && b.content.type !== "textFlow") return;
+  editor.endEdit(true);
+  setMobileInspector(false);
+  const t = b.content.text;
+  textSheetCtx = {
+    block: b,
+    origText: t.text,
+    origSize: t.fontSize,
+    origColor: t.colorHex,
+    origInkColor: t.inkColor,
+  };
+  textSheetArea.value = t.text;
+  syncTextSheetTools();
+  textSheet.classList.add("on");
+  selbar.classList.remove("on");
+  textCta.classList.remove("on");
+  // 同步 focus（必須在原生 click 手勢內同步執行，iOS Safari 才會立刻跳出鍵盤）
+  textSheetArea.focus();
+  if (t.text === __("雙擊編輯文字") || t.text === __("點此輸入文字")) {
+    textSheetArea.select();
+  } else {
+    const end = textSheetArea.value.length;
+    textSheetArea.setSelectionRange(end, end);
+  }
+}
+
+function closeTextSheet(commitChange: boolean): void {
+  const ctx = textSheetCtx;
+  if (!ctx) return;
+  textSheetCtx = null;
+  textSheet.classList.remove("on");
+  textSheetArea.blur();
+  if (current && (ctx.block.content.type === "text" || ctx.block.content.type === "textFlow")) {
+    const t = ctx.block.content.text;
+    if (!commitChange) {
+      t.text = ctx.origText;
+      t.fontSize = ctx.origSize;
+      t.colorHex = ctx.origColor;
+      t.inkColor = ctx.origInkColor;
+      autoFitText(measureCtx, current);
+      editor.refresh();
+    } else {
+      t.text = textSheetArea.value;
+      t.hugWidth = true;
+      autoFitText(measureCtx, current);
+      editor.refresh();
+      inspector.show(current, ctx.block);
+      scheduleThumbs();
+      commit("textedit");
+      showToast("已更新文字");
+    }
+  }
+  buildSelbar(); selbarFollow();
+}
+
+textCta.addEventListener("pointerdown", (e) => e.stopPropagation());
+textCta.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const sel = editor.getSelected();
+  if (!sel || (sel.content.type !== "text" && sel.content.type !== "textFlow")) return;
+  openTextSheet(sel);
+});
+
+textSheetArea.addEventListener("input", () => {
+  if (!textSheetCtx || !current) return;
+  const c = textSheetCtx.block.content;
+  if (c.type !== "text" && c.type !== "textFlow") return;
+  c.text.text = textSheetArea.value;
+  c.text.hugWidth = true;
+  autoFitText(measureCtx, current);
+  editor.refresh();
+});
+textSheetArea.addEventListener("keydown", (ke) => {
+  ke.stopPropagation();
+  if (ke.key === "Escape") { ke.preventDefault(); closeTextSheet(false); }
+  if (ke.key === "Enter" && (ke.metaKey || ke.ctrlKey)) { ke.preventDefault(); closeTextSheet(true); }
+});
+$<HTMLButtonElement>("#textSheetCancel").addEventListener("click", () => closeTextSheet(false));
+$<HTMLButtonElement>("#textSheetDone").addEventListener("click", () => closeTextSheet(true));
+textSheet.addEventListener("click", (e) => { if (e.target === textSheet) closeTextSheet(true); });
+const bumpTextSheetSize = (delta: number) => {
+  if (!textSheetCtx || !current) return;
+  const c = textSheetCtx.block.content;
+  if (c.type !== "text" && c.type !== "textFlow") return;
+  const cur = Math.round(c.text.fontSize ?? current.canvasWidth * 0.045);
+  c.text.fontSize = Math.max(12, Math.min(360, cur + delta));
+  autoFitText(measureCtx, current);
+  editor.refresh();
+  syncTextSheetTools();
+};
+$<HTMLButtonElement>("#textSheetMinus").addEventListener("click", () => bumpTextSheetSize(-4));
+$<HTMLButtonElement>("#textSheetPlus").addEventListener("click", () => bumpTextSheetSize(4));
+textSheetColors.addEventListener("click", (e) => {
+  const sw = (e.target as HTMLElement).closest<HTMLButtonElement>("button.sw");
+  if (!sw?.dataset.hex || !textSheetCtx || !current) return;
+  const c = textSheetCtx.block.content;
+  if (c.type !== "text" && c.type !== "textFlow") return;
+  c.text.colorHex = sw.dataset.hex;
+  c.text.inkColor = undefined;
+  editor.refresh();
+  syncTextSheetTools();
 });
 
 contentDoneBar.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -299,6 +462,10 @@ editor.onCommit = () => {
 };
 editor.onFillSlot = (b) => {
   pickMediaForBlock(b).catch((x) => { showToast(__f("填圖失敗：{msg}", { msg: x.message ?? x }), true); });
+};
+editor.onRequestTextEdit = (b) => {
+  if (isMobileUi()) openTextSheet(b);
+  else editor.startEdit(b);
 };
 editor.onTextEdited = () => {
   inspector.show(current, editor.getSelected());   // 檢視器的內容欄同步新文字
@@ -3452,11 +3619,17 @@ async function addBlock(kind: string): Promise<void> {
   const cw = current.canvasWidth;
   let b: Block | null = null;
   switch (kind) {
-    case "text":
-      // 預留字與 iOS 同款；黑字放白頁看得見，深色頁自己改——與 iOS 同預設
-      b = baseBlock({ type: "text", text: { text: __("雙擊編輯文字"), alignment: "center",
-        fontSize: Math.round(cw * 0.045), colorHex: "000000", fontWeightValue: 3, inkX: true, hugWidth: true } }, 10, 10);
+    case "text": {
+      // 依目前頁面背景明暗自動選高對比字色（暗房深底給暖白、淺底給炭黑，避免暗頁加黑字看不見）
+      const vr = editor.visibleRect();
+      const pg = Math.max(0, Math.min(current.pageCount - 1, Math.floor((vr.x + vr.w / 2) / cw)));
+      const bg = (current.pageBackgroundHex?.[String(pg)] ?? "FFFFFF").replace(/^#/, "");
+      const r = parseInt(bg.slice(0, 2), 16) || 0, g = parseInt(bg.slice(2, 4), 16) || 0, bl = parseInt(bg.slice(4, 6), 16) || 0;
+      const darkBg = (0.299 * r + 0.587 * g + 0.114 * bl) < 130;
+      b = baseBlock({ type: "text", text: { text: isMobileUi() ? __("點此輸入文字") : __("雙擊編輯文字"), alignment: "center",
+        fontSize: Math.round(cw * 0.045), colorHex: darkBg ? "F2F3EE" : "181A17", fontWeightValue: 3, inkX: true, hugWidth: true } }, 10, 10);
       break;
+    }
     case "rectangle": case "ellipse":
       b = baseBlock({ type: "shape", shape: { kind, colorHex: "3A3A3A" } }, cw * 0.3, cw * 0.3);
       break;
@@ -3485,6 +3658,7 @@ async function addBlock(kind: string): Promise<void> {
   editor.select(b.id);
   scheduleThumbs();
   commit("add");
+  if (kind === "text" && isMobileUi()) openTextSheet(b);
 }
 
 // 五顆看得見的按鈕，不收進下拉——ALIGNCAM 5.6 的教訓：

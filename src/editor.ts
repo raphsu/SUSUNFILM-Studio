@@ -191,6 +191,8 @@ export class Editor {
   onTextEdited?: () => void;
   /** 雙擊空欄位框（範本欄位）＝請殼層開選檔填圖。 */
   onFillSlot?: (b: Block) => void;
+  /** 觸控／雙擊文字＝請殼層決定用手機鍵盤輸入面板或原地行內編輯。 */
+  onRequestTextEdit?: (b: Block) => void;
   /** 選取集合變了（多選用；單選時陣列長度 1）。 */
   onSelectionChange?: (blocks: Block[]) => void;
   /** 進出「搬照片」模式（殼層用來顯示提示）。 */
@@ -347,27 +349,44 @@ export class Editor {
              y: (e.offsetY - this.view.ty) / this.view.scale };
   }
 
+  private pointInBlock(p: { x: number; y: number }, b: Block, pad = 0): boolean {
+    const f = b.frame;
+    const r = (-b.rotation * Math.PI) / 180;
+    const dx = p.x - (f.x + f.w / 2), dy = p.y - (f.y + f.h / 2);
+    const lx = dx * Math.cos(r) - dy * Math.sin(r) + f.w / 2;
+    const ly = dx * Math.sin(r) + dy * Math.cos(r) + f.h / 2;
+    return lx >= -pad && lx <= f.w + pad && ly >= -pad && ly <= f.h + pad;
+  }
+
   /** 最上層命中的 block。用**真正的旋轉矩形**判定而不是外接框，
-   *  否則轉 45° 的元件角落一大片空白也會被點到。 */
-  private hit(p: { x: number; y: number }, includeLocked = false): Block | null {
+   *  否則轉 45° 的元件角落一大片空白也會被點到。
+   *  touchPad=true（手機／觸控）：小字體放寬 14 螢幕 px 容錯，避免點文字被底層大圖搶走。 */
+  private hit(p: { x: number; y: number }, includeLocked = false, touchPad = false): Block | null {
     const blocks = this.project?.blocks ?? [];
     const order = [...blocks].sort((a, b) => a.zIndex - b.zIndex);
+    let exact: Block | null = null;
     for (let i = order.length - 1; i >= 0; i--) {
       const b = order[i];
       if (b.locked && !includeLocked) continue;
-      const f = b.frame;
-      const r = (-b.rotation * Math.PI) / 180;
-      const dx = p.x - (f.x + f.w / 2), dy = p.y - (f.y + f.h / 2);
-      const lx = dx * Math.cos(r) - dy * Math.sin(r) + f.w / 2;
-      const ly = dx * Math.sin(r) + dy * Math.cos(r) + f.h / 2;
-      if (lx < 0 || lx > f.w || ly < 0 || ly > f.h) continue;
+      if (!this.pointInBlock(p, b, 0)) continue;
       // 塗鴉的 frame 只是所有筆畫的包裝盒。兩筆分站左上／右下時，盒中央可能整片
       // 都是空的；點那裡應繼續往下找文字／圖片，只有碰到真筆跡才選中塗鴉。
       if (b.content.type === "doodle"
-          && rotatedStrokeHit(b.content.doodle, f, b.rotation, p, 8 / Math.max(this.view.scale, 0.001)) < 0) continue;
-      return b;
+          && rotatedStrokeHit(b.content.doodle, b.frame, b.rotation, p, 8 / Math.max(this.view.scale, 0.001)) < 0) continue;
+      exact = b;
+      break;
     }
-    return null;
+    if (exact && (exact.content.type === "text" || exact.content.type === "textFlow")) return exact;
+    if (touchPad) {
+      const pad = 14 / Math.max(this.view.scale, 0.05);
+      for (let i = order.length - 1; i >= 0; i--) {
+        const b = order[i];
+        if (b.locked && !includeLocked) continue;
+        if (b.content.type !== "text" && b.content.type !== "textFlow") continue;
+        if (this.pointInBlock(p, b, pad)) return b;
+      }
+    }
+    return exact;
   }
 
   /**
@@ -911,8 +930,12 @@ export class Editor {
       this.dirty = true;
       return;
     }
-    // 手把優先於命中——角落一定同時落在 block 上，先問手把才拉得動
-    const hk = this.hitHandle(p);
+    // 手把優先於命中——角落一定同時落在 block 上，先問手把才拉得動；
+    // 但手機觸控時若點在「已選中文字框的本體內」，優先讓給文字點選／雙擊，不被周圍手把搶走
+    const mobileTouch = e.pointerType === "touch" || window.innerWidth <= 820;
+    const curSel = this.getSelected();
+    const skipTextHandle = mobileTouch && curSel?.content.type === "text" && this.pointInBlock(p, curSel, 0);
+    const hk = skipTextHandle ? null : this.hitHandle(p);
     if (hk === "group") { this.beginGroupScale(); return; }
     if (hk) {
       const sel = this.getSelected()!;
@@ -956,8 +979,7 @@ export class Editor {
     }
     // 參考線優先於元件（桌機游標精準，線壓在圖上仍抓得到）；
     // 但手機／觸控環境下，中線剛好穿過空白相框正中央（山峰圖示），改為優先命中元件才不會點相框點不到！
-    const preferBlockOverGuide = e.pointerType === "touch" || window.innerWidth <= 820;
-    const g = (!preferBlockOverGuide || !this.hit(p, true)) ? this.hitGuide(p) : null;
+    const g = (!mobileTouch || !this.hit(p, true, true)) ? this.hitGuide(p) : null;
     if (g && !this.spaceHeld && e.button !== 1) {
       this.guideDrag = g;
       this.onGuidePicked?.(g.axis, g.index);
@@ -966,7 +988,7 @@ export class Editor {
     }
     // 鎖定的塊「點得到、拖不動」（照 iOS hitBlock(includeLocked:)）：
     // 選得到才有辦法在浮動列上解鎖，但拖曳仍略過它——滿版鎖定底圖上拖曳＝平移畫布。
-    const b = this.hit(p, true);
+    const b = this.hit(p, true, mobileTouch);
     const additive = additiveClick(e);
     if (b) {
       if (additive) {
@@ -1283,7 +1305,7 @@ export class Editor {
       // 單指輕點（無拖移）：記錄是否構成觸控雙擊，交由緊隨其後的原生 click 觸發（iOS Safari 才能開相簿）
       if (e.type === "pointerup" && this.tapStart && !this.tapStart.moved && this.project) {
         const now = performance.now();
-        const hit = this.hit(this.at(e));
+        const hit = this.hit(this.at(e), false, true);
         const bid = hit?.id ?? null;
         const prev = this.lastTouchTap;
         if (prev && bid && prev.blockId === bid
@@ -1455,7 +1477,11 @@ export class Editor {
     const b = this.project.blocks.find((k) => k.id === bid);
     if (!b) return;
     this.lastCustomDblAt = performance.now();
-    if (b.content.type === "text" || b.content.type === "textFlow") { this.startEdit(b); return; }
+    if (b.content.type === "text" || b.content.type === "textFlow") {
+      if (this.onRequestTextEdit) this.onRequestTextEdit(b);
+      else this.startEdit(b);
+      return;
+    }
     if (b.content.type === "doodle") { this.beginDoodle(b); return; }
     if (b.content.type === "image" || b.content.type === "video") {
       if (!b.content.media.assetFileName) { this.onFillSlot?.(b); return; }
@@ -1468,9 +1494,13 @@ export class Editor {
     if (performance.now() - this.lastCustomDblAt < 150) return;
     const pos = { x: (e.offsetX - this.view.tx) / this.view.scale,
                   y: (e.offsetY - this.view.ty) / this.view.scale };
-    const b = this.hit(pos);
+    const b = this.hit(pos, false, window.innerWidth <= 820);
     if (!b) return;
-    if (b.content.type === "text" || b.content.type === "textFlow") { this.startEdit(b); return; }
+    if (b.content.type === "text" || b.content.type === "textFlow") {
+      if (this.onRequestTextEdit) this.onRequestTextEdit(b);
+      else this.startEdit(b);
+      return;
+    }
     if (b.content.type === "doodle") { this.beginDoodle(b); return; }
     if (b.content.type === "image" || b.content.type === "video") {
       // 空欄位框＝範本的填圖欄位，雙擊直接選檔（iOS 的「點欄位挑照片」對應到桌面）
@@ -1499,14 +1529,18 @@ export class Editor {
     el.focus();
     document.getSelection()?.selectAllChildren(el);
 
-    el.addEventListener("input", () => {
+    let composing = false;
+    const syncTextFromEl = () => {
       // contenteditable 的 innerText 會帶一個尾端換行，要剪掉才不會多一空行
       t.text = el.innerText.replace(/\u00A0/g, " ").replace(/\n$/, "");
       t.hugWidth = true;   // 打過字＝框從此貼字寬（schema）
       if (this.project) autoFitText(this.ctx, this.project);   // 貼字盒跟著長，錨點修正在裡面
       this.syncOverlay();
       this.dirty = true;
-    });
+    };
+    el.addEventListener("compositionstart", () => { composing = true; });
+    el.addEventListener("compositionend", () => { composing = false; syncTextFromEl(); });
+    el.addEventListener("input", () => { if (!composing) syncTextFromEl(); });
     el.addEventListener("blur", () => this.endEdit(true));
     el.addEventListener("keydown", (ke) => {
       ke.stopPropagation();   // 別讓 ⌘Z／方向鍵打到殼層——編輯中那是游標的事
