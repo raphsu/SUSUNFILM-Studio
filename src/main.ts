@@ -229,8 +229,8 @@ function buildSelbar(): void {
  *  右邊擠不下就翻到左側；上下夾在畫布內。 */
 function placeSelbar(): void {
   if (!selbarLive) { slotCta.classList.remove("on"); textCta.classList.remove("on"); return; }
-  // 行內編輯文字／作畫中／開啟文字編輯面板時都讓位（不動 selbarLive——結束後會重建）
-  if (editor.editingText || editor.doodle || textSheet.classList.contains("on")) {
+  // 行內編輯文字／作畫中／開啟文字編輯面板或手機屬性抽屜時都讓位（不動 selbarLive——結束後會重建）
+  if (editor.editingText || editor.doodle || textSheet.classList.contains("on") || inspEl.classList.contains("mobile-open")) {
     selbar.classList.remove("on");
     slotCta.classList.remove("on");
     textCta.classList.remove("on");
@@ -1635,6 +1635,7 @@ async function pickMediaForBlock(b: Block): Promise<void> {
     if (!files.length) return;
     showToast(`正在嵌入照片：${files[0].name}…`);
     await embedFileIntoBlock(b, files[0]);
+    if (window.innerWidth <= 820) setMobileInspector(false);
     editor.refresh();
     buildSelbar(); selbarFollow();
     inspector.show(current, b);
@@ -2389,8 +2390,11 @@ async function collectToTextLibrary(blocks: Block[]): Promise<void> {
 
 $<HTMLButtonElement>("#textLibBtn").innerHTML = textLibraryIcon(18);
 $<HTMLButtonElement>("#textLibBtn").addEventListener("click", () => openTextLibraryPanel());
-$<HTMLButtonElement>("#homeTextLib").innerHTML = `${textLibraryIcon(17)}${__("文字庫")}`;
-$<HTMLButtonElement>("#homeTextLib").addEventListener("click", () => openTextLibraryPanel());
+const homeTextLibBtn = $<HTMLButtonElement>("#homeTextLib");
+homeTextLibBtn.innerHTML = `${textLibraryIcon(17)}${__("文字庫")}`;
+homeTextLibBtn.addEventListener("click", () => openTextLibraryPanel());
+// 網頁版沒有本機文字庫資料夾（只能暫存於單分頁），在瀏覽器端隱藏首頁文字庫按鈕保持清爽
+if (!inApp) homeTextLibBtn.style.display = "none";
 
 editor.onContextMenu = (b, at) => {
   if (!current) return;
@@ -2931,10 +2935,33 @@ function syncSheet(): void {
   const videoCount = videoPageSet.size;
   const tail = videoCount ? __f("　{n} 頁為影片", { n: videoCount }) : "";
   $<HTMLDivElement>("#hint").textContent =
-    mode === "single" ? __f("第 {cur} ／ {total} 張・← → 翻頁{tail}", { cur: cur + 1, total: shots.length, tail })
+    mode === "single"
+      ? (isMobileUi()
+        ? __f("第 {cur} ／ {total} 張・左右滑動或點圓點翻頁{tail}", { cur: cur + 1, total: shots.length, tail })
+        : __f("第 {cur} ／ {total} 張・← → 翻頁{tail}", { cur: cur + 1, total: shots.length, tail }))
     : mode === "joined" ? __f("頁貼著頁・檢查跨頁圖在接縫處對不對得齊{tail}", { tail })
     : __f("一頁一張卡・多圖貼文的樣子{tail}", { tail });
 }
+
+// 手機單頁預覽支援左右滑動直接切換頁數
+(() => {
+  const stg = $<HTMLDivElement>("#stage");
+  let sx = 0, sy = 0, tracking = false;
+  stg.addEventListener("touchstart", (e) => {
+    if (mode !== "single" || e.touches.length !== 1) { tracking = false; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true;
+  }, { passive: true });
+  stg.addEventListener("touchend", (e) => {
+    if (!tracking || mode !== "single" || !e.changedTouches.length) return;
+    tracking = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      const next = Math.max(0, Math.min(shots.length - 1, cur + (dx < 0 ? 1 : -1)));
+      if (next !== cur) { cur = next; syncSheet(); }
+    }
+  }, { passive: true });
+})();
 
 /** 依目前的 PNG 選項重拍全部頁面並鋪進畫廊（匯出台開著時切選項也走這裡）。 */
 function buildShots(): void {
@@ -3068,6 +3095,30 @@ const asMp4 = (index: number): boolean =>
   !exportPng.alpha && inApp && !!current
   && (pageHasMotion(current, index) || pageHasVideo(current, index));
 
+const iosShareReadyBtn = $<HTMLButtonElement>("#iosShareReady");
+let pendingIosShare: { files: File[]; title: string } | null = null;
+function clearPendingIosShare(): void {
+  pendingIosShare = null;
+  iosShareReadyBtn.classList.remove("on");
+}
+iosShareReadyBtn.addEventListener("click", async () => {
+  const job = pendingIosShare;
+  if (!job || typeof navigator.share !== "function") return;
+  try {
+    await navigator.share({ files: job.files, title: job.title });
+    clearPendingIosShare();
+    showToast(`已開啟分享面板（${job.files.length} 張）`);
+  } catch (err) {
+    if ((err as { name?: string })?.name === "AbortError") return;
+    showToast("分享失敗，改用瀏覽器下載", true);
+    clearPendingIosShare();
+  }
+});
+
+const isTouchIOSDevice = () =>
+  /iPhone|iPad|iPod/i.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
 async function saveOne(s: ExportedPage): Promise<void> {
   // 會動的頁存成 mp4：有出場動畫／輪播＝逐格烤（含頁上影片）；只有影片＝原本的合成路
   const motion = asMp4(s.index) && current && pageHasMotion(current, s.index);
@@ -3092,24 +3143,32 @@ async function saveOne(s: ExportedPage): Promise<void> {
     if (path) { rememberDir("export", path); await invoke("save_png", { path, data: await pngBase64(s) }); }
     return;
   }
+  clearPendingIosShare();
+  showToast(`正在產生第 ${s.index + 1} 頁圖檔…`);
   const blob = await toBlob(stillCanvas(s));
-  // iPhone / iOS：優先呼叫原生分享面板（可直接按「儲存影像」進 iPhone 相簿）
-  const isTouchIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if (isTouchIOS && typeof navigator.share === "function") {
-    try {
-      const file = new File([blob], s.name, { type: "image/png" });
-      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+  // iPhone / iPad：優先呼叫原生分享面板（可直接按「儲存影像」進相簿）
+  if (isTouchIOSDevice() && typeof navigator.share === "function") {
+    const file = new File([blob], s.name, { type: "image/png" });
+    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+      try {
         await navigator.share({ files: [file], title: s.name });
+        showToast(`已準備第 ${s.index + 1} 頁存進相簿`);
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        pendingIosShare = { files: [file], title: s.name };
+        iosShareReadyBtn.textContent = `點此存進相簿（第 ${s.index + 1} 頁）`;
+        iosShareReadyBtn.classList.add("on");
+        showToast("圖檔已就緒，請點下方「存進相簿」");
         return;
       }
-    } catch (err) {
-      if ((err as { name?: string })?.name === "AbortError") return;
     }
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = s.name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`已下載：${s.name}`);
 }
 
 $<HTMLButtonElement>("#saveCur").addEventListener("click", () => {
@@ -3150,19 +3209,26 @@ $<HTMLButtonElement>("#saveAll").addEventListener("click", async () => {
       : __f("{base}　✓ 已存入 {dir}", { base, dir: baseName(dir) });
     return;
   }
-  // iPhone / iOS：一次打包全部頁面交給原生分享面板（可一鍵「儲存 N 張影像」進相簿）
-  const isTouchIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if (isTouchIOS && typeof navigator.share === "function") {
-    try {
-      const files = await Promise.all(
-        shots.map(async (s) => new File([await toBlob(stillCanvas(s))], s.name, { type: "image/png" })),
-      );
-      if (!navigator.canShare || navigator.canShare({ files })) {
+  clearPendingIosShare();
+  showToast(`正在打包全部 ${shots.length} 張高解析圖檔…`);
+  // iPhone / iPad：一次打包全部頁面交給原生分享面板（可一鍵「儲存 N 張影像」進相簿）
+  if (isTouchIOSDevice() && typeof navigator.share === "function") {
+    const files = await Promise.all(
+      shots.map(async (s) => new File([await toBlob(stillCanvas(s))], s.name, { type: "image/png" })),
+    );
+    if (!navigator.canShare || navigator.canShare({ files })) {
+      try {
         await navigator.share({ files, title: current?.name ?? "SUSUNFILM" });
+        showToast(`已準備全部 ${files.length} 張存進相簿`);
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        pendingIosShare = { files, title: current?.name ?? "SUSUNFILM" };
+        iosShareReadyBtn.textContent = `點此存進相簿（全部 ${files.length} 張）`;
+        iosShareReadyBtn.classList.add("on");
+        showToast(`全部 ${files.length} 張已就緒，請點下方「存進相簿」`);
         return;
       }
-    } catch (err) {
-      if ((err as { name?: string })?.name === "AbortError") return;
     }
   }
   // 瀏覽器會對連續下載設限，逐張間隔一下
@@ -3222,6 +3288,7 @@ async function exportVideoPage(index: number, dest: string): Promise<void> {
 }
 
 function closeSheet(): void {
+  clearPendingIosShare();
   sheet.classList.remove("on");
   clearInterval(previewTimer);
 }
@@ -3718,7 +3785,15 @@ $<HTMLButtonElement>("#save").addEventListener("click", () => {
 });
 $<HTMLButtonElement>("#undoBtn").addEventListener("click", () => undo());
 $<HTMLButtonElement>("#redoBtn").addEventListener("click", () => redo());
-$<HTMLButtonElement>("#zoomfit").addEventListener("click", () => editor.fitAll());
+$<HTMLButtonElement>("#zoomfit").addEventListener("click", () => {
+  if (current && window.innerWidth <= 820 && current.pageCount > 1) {
+    const vr = editor.visibleRect();
+    const pg = Math.max(0, Math.min(current.pageCount - 1, Math.floor((vr.x + vr.w / 2) / current.canvasWidth)));
+    editor.focusPage(pg);
+  } else {
+    editor.fitAll();
+  }
+});
 editor.onZoom = (z) => {
   $<HTMLButtonElement>("#zoomfit").textContent = `${Math.round(z * 100)}%`;
   tourNotify("zoom");   // 導覽第 2 步「縮放一下試試」的訊號
@@ -4110,15 +4185,19 @@ $<HTMLButtonElement>("#gearBtn").addEventListener("click", (e) => {
 const inspEl = $<HTMLElement>("#inspector");
 const inspBackdrop = $<HTMLDivElement>("#inspBackdrop");
 const inspToggleBtn = $<HTMLButtonElement>("#inspToggleBtn");
+const inspCloseBtn = $<HTMLButtonElement>("#inspCloseBtn");
 function setMobileInspector(open: boolean): void {
   inspEl.classList.toggle("mobile-open", open);
   inspBackdrop.classList.toggle("on", open);
   inspToggleBtn.classList.toggle("on", open);
+  inspCloseBtn.classList.toggle("on", open);
+  placeSelbar();
 }
 inspToggleBtn.addEventListener("click", () => {
   setMobileInspector(!inspEl.classList.contains("mobile-open"));
 });
 inspBackdrop.addEventListener("click", () => setMobileInspector(false));
+inspCloseBtn.addEventListener("click", () => setMobileInspector(false));
 
 function syncPanelButtons(): void {
   const a = inspector.activePanel;
