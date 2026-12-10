@@ -8,7 +8,11 @@ import { __, __f, keys, localizeTitles, locale, setLocale } from "./i18n";
 //   assets/，LZFSE 也解不了）——那是開發便利，不是產品路徑。
 import { applyPerfHud, isPerfHudOn, togglePerfHud } from "./perfhud";
 import { decodeProject, encodeProject, moveBlocks, type Block, type Project } from "./core/schema";
-import { loadFonts, registerSystemFonts, registerUserFont, type DynamicFont } from "./core/fonts";
+import { loadFonts, registerSystemFonts, registerUserFont, registerUserFontBuffer, type DynamicFont } from "./core/fonts";
+import {
+  saveWebProject, loadWebProject, listWebProjects, deleteWebProject,
+  saveWebFont, listWebFonts, imageToBlob, blobToDataUrl, packZip, unpackZip,
+} from "./webstore";
 import { restoreStoreFonts, unresolvedNames, repairable, downloadStoreFont } from "./core/fontstore";
 import { openFontStore } from "./fontstoreui";
 import { isTextLibraryOpen, openTextLibrary, textLibraryIcon, type TextLibraryHost } from "./textlibui";
@@ -519,6 +523,16 @@ const bumpTextSheetSize = (delta: number) => {
 };
 $<HTMLButtonElement>("#textSheetMinus").addEventListener("click", () => bumpTextSheetSize(-4));
 $<HTMLButtonElement>("#textSheetPlus").addEventListener("click", () => bumpTextSheetSize(4));
+$<HTMLButtonElement>("#textSheetImportFont").addEventListener("click", async () => {
+  const imported = inApp ? await inspectorImportFont() : await importBrowserFonts();
+  if (!imported || !textSheetCtx || !current) return;
+  const c = textSheetCtx.block.content;
+  if (c.type !== "text" && c.type !== "textFlow") return;
+  c.text.fontName = imported.value;
+  autoFitText(measureCtx, current);
+  editor.refresh();
+  inspector.show(current, textSheetCtx.block);
+});
 textSheetColors.addEventListener("click", (e) => {
   const sw = (e.target as HTMLElement).closest<HTMLButtonElement>("button.sw");
   if (!sw?.dataset.hex || !textSheetCtx || !current) return;
@@ -791,17 +805,82 @@ function updateDirty(scheduleSave = true): void {
 //    （落地前不可能有匯入素材——assetsDir 擋著——所以 JSON 草稿就是完整備份）；
 // ③ 關視窗前一律 flush，沒存完不放行。
 const DRAFT_KEY = "align.draft";
+let currentWebProjId: string | null = null;
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
 let autosaving = false;
 
+/** 收集目前專案所有引用到的本機照片素材為 Blob（供 IndexedDB 記憶與 ZIP／JSON 自包含存檔用）。 */
+async function collectProjectImageBlobs(p: Project): Promise<Record<string, Blob>> {
+  const out: Record<string, Blob> = {};
+  const names = new Set<string>();
+  for (const b of p.blocks) {
+    if (b.content.type !== "image" && b.content.type !== "video") continue;
+    const m = b.content.media;
+    if (m.assetFileName) names.add(m.assetFileName);
+    for (const f of m.carouselAssets ?? []) names.add(f);
+  }
+  for (const name of names) {
+    const img = assets.raw.get(name);
+    if (!img) continue;
+    try {
+      out[name] = await imageToBlob(img, name);
+    } catch { /* 單張編碼失敗不擋整份存檔 */ }
+  }
+  return out;
+}
+
+/** 烤一張封面頁縮圖給首頁「最近專案」卡片。 */
+function renderCoverThumb(p: Project, cover: number): string | undefined {
+  try {
+    const c = renderPageCanvas(p, Math.max(0, Math.min(cover, p.pageCount - 1)), renderOpts());
+    const h = 512, w = Math.max(1, Math.round((c.width / c.height) * h));
+    const s = document.createElement("canvas");
+    s.width = w; s.height = h;
+    s.getContext("2d")!.drawImage(c, 0, 0, w, h);
+    return s.toDataURL("image/jpeg", 0.72);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 將瀏覽器端目前編輯中的專案（含全部照片 Blob）持久化寫入 IndexedDB 最近專案。 */
+async function persistWebProject(): Promise<boolean> {
+  if (inApp || !current || tourActive()) return false;
+  if (!currentWebProjId) currentWebProjId = `web-${newId()}`;
+  const cover = Math.max(0, Math.min(coverChoice ?? 0, current.pageCount - 1));
+  const thumb = renderCoverThumb(current, cover);
+  const blobs = await collectProjectImageBlobs(current);
+  await saveWebProject({
+    id: currentWebProjId,
+    name: current.name,
+    updatedAt: Date.now(),
+    ...(cover > 0 ? { coverPage: cover } : {}),
+    thumb,
+    project: encodeProject(current),
+    assets: blobs,
+  });
+  return true;
+}
+
 function scheduleAutosave(): void {
-  if (!inApp) return;
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => { void autosaveNow(); }, 2500);
 }
 
 async function autosaveNow(): Promise<void> {
   if (!current || autosaving || committed === savedState) return;
+  if (!inApp) {
+    autosaving = true;
+    try {
+      const wrote = snapshot();
+      if (await persistWebProject()) {
+        savedState = wrote;
+        updateDirty(false);
+      }
+    } catch { /* 瀏覽器無痕或空間不足不彈錯誤 */ }
+    autosaving = false;
+    return;
+  }
   if (origin.kind === "sample") {
     if (tourActive()) return;   // 導覽在樣本上亂玩是設計的一部分——別把人家真正的草稿蓋掉
     localStorage.setItem(DRAFT_KEY, JSON.stringify(
@@ -1833,6 +1912,91 @@ function toggleGuidesHidden(): void {
   meta.textContent = editor.guidesHidden ? __("參考線已隱藏（⌘; 開回）") : __("參考線顯示中");
 }
 
+/** 瀏覽器／手機匯入自訂字體（.ttf / .otf / .woff / .woff2），永久存入本機 IndexedDB。 */
+let cancelPendingFontPicker: (() => void) | null = null;
+function pickBrowserFontFiles(): Promise<File[]> {
+  if (cancelPendingFontPicker) { cancelPendingFontPicker(); cancelPendingFontPicker = null; }
+  return new Promise((resolve) => {
+    const inp = $<HTMLInputElement>("#webFontInput");
+    inp.value = "";
+    let settled = false;
+    const cleanup = () => {
+      inp.removeEventListener("change", onChange);
+      inp.removeEventListener("cancel", onCancel);
+      if (cancelPendingFontPicker === abort) cancelPendingFontPicker = null;
+    };
+    const finish = (files: File[]) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      inp.value = "";
+      resolve(files);
+    };
+    const onChange = () => finish(inp.files ? [...inp.files] : []);
+    const onCancel = () => finish([]);
+    const abort = () => finish([]);
+    cancelPendingFontPicker = abort;
+    inp.addEventListener("change", onChange);
+    inp.addEventListener("cancel", onCancel);
+    inp.click();
+  });
+}
+
+async function importBrowserFonts(): Promise<{ label: string; value: string } | null> {
+  const files = await pickBrowserFontFiles();
+  if (!files.length) return null;
+  let last: { label: string; value: string } | null = null;
+  for (const file of files) {
+    const base = file.name.replace(/\.(ttf|otf|woff2?|ttc)$/i, "").trim() || "自訂字體";
+    const slug = base.replace(/[^\w\u4e00-\u9fff-]/g, "_").slice(0, 32);
+    const hash = Math.abs([...file.name].reduce((a, ch) => ((a << 5) - a + ch.charCodeAt(0)) | 0, 0)).toString(36);
+    const ps = `UserFont_${slug}_${hash}`;
+    try {
+      const buf = await file.arrayBuffer();
+      const ok = await registerUserFontBuffer({ label: base, ps }, buf);
+      if (!ok) {
+        showToast(`字體無法讀取：${file.name}（請確認為 .ttf / .otf / .woff2）`, true);
+        continue;
+      }
+      await saveWebFont({ ps, label: base, data: buf, addedAt: Date.now() }).catch(() => {});
+      last = { label: base, value: ps };
+    } catch {
+      showToast(`匯入字體失敗：${file.name}`, true);
+    }
+  }
+  if (last) {
+    showToast(files.length > 1
+      ? `已匯入 ${files.length} 套字體（已永久保存，重開仍可使用）`
+      : `已匯入字體：${last.label}（已永久保存）`);
+    if (current) inspector.show(current, editor.getSelected());
+  }
+  return last;
+}
+
+async function inspectorImportFont(): Promise<{ label: string; value: string } | null> {
+  if (!inApp) return importBrowserFonts();
+  const src = await openDialog({
+    multiple: false,
+    defaultPath: lastDir("font"),
+    filters: [{ name: __("字型檔"), extensions: ["ttf", "otf", "ttc"] }],
+  });
+  if (typeof src !== "string") return null;
+  rememberDir("font", src);
+  try {
+    const f = await invoke<DynamicFont>("import_font", { src });
+    // 匯入檔走 url()，必須 await 載完才能量測（字型鐵則）
+    if (!f.path || !(await registerUserFont(f, await localUrl(f.path)))) {
+      showToast(__("這個字型檔讀不進來"), true);
+      return null;
+    }
+    showToast(__f("已匯入字型：{name}", { name: f.label }));
+    return { label: f.label, value: f.ps };
+  } catch (x) {
+    showToast(__f("匯入字型失敗：{msg}", { msg: (x as Error).message ?? x }), true);
+    return null;
+  }
+}
+
 const inspector = new Inspector($<HTMLElement>("#inspector"), {
   onChange: (opts) => {
     // 文字內容/樣式動了＝貼字盒要重算（量測要在字型已載入的 ctx 上做）
@@ -1872,31 +2036,8 @@ const inspector = new Inspector($<HTMLElement>("#inspector"), {
   matteTextures: () => TEXTURES.map((t) => ({ key: t.key, label: __(t.label), url: `textures/${t.file}` })),
   fillTexture: (b, key) => fillTexture(b, key),
   fillColor: (b, hex) => fillColor(b, hex),
-  // 匯入字型檔（剪映語彙的「自訂」）：存進 App 資料夾 UserFonts/，重開還在。
-  // 專案照舊只存 PostScript 名——iPad 也匯同一套字型，專案就兩邊長一樣。
-  importFont: async () => {
-    if (!inApp) { meta.textContent = __("匯入字型要在 App 內用（瀏覽器只是開發預覽）"); return null; }
-    const src = await openDialog({
-      multiple: false,
-      defaultPath: lastDir("font"),
-      filters: [{ name: __("字型檔"), extensions: ["ttf", "otf", "ttc"] }],
-    });
-    if (typeof src !== "string") return null;
-    rememberDir("font", src);
-    try {
-      const f = await invoke<DynamicFont>("import_font", { src });
-      // 匯入檔走 url()，必須 await 載完才能量測（字型鐵則）
-      if (!f.path || !(await registerUserFont(f, await localUrl(f.path)))) {
-        meta.textContent = __("這個字型檔讀不進來");
-        return null;
-      }
-      meta.textContent = __f("已匯入字型：{name}", { name: f.label });
-      return { label: f.label, value: f.ps };
-    } catch (x) {
-      meta.textContent = __f("匯入字型失敗：{msg}", { msg: (x as Error).message ?? x });
-      return null;
-    }
-  },
+  // 匯入字型檔（支援瀏覽器／手機 IndexedDB 永久保存與桌面 App UserFonts/）
+  importFont: () => inspectorImportFont(),
   remove: () => deleteSelected(),
   guides: {
     hidden: () => editor.guidesHidden,
@@ -2098,6 +2239,7 @@ window.addEventListener("aligned:doodle-cache-ready", () => {
 
 async function openSample(base: string): Promise<void> {
   await autosaveNow();   // 換專案前 flush 手上的——別讓 2.5 秒 debounce 空窗吃掉最後一筆
+  currentWebProjId = null;
   const tpl = findSusunTemplate(base);
   if (tpl) {
     const p = tpl.build(newId);
@@ -2183,18 +2325,127 @@ async function mediaBaseOnce(): Promise<string> {
   return mediaBasePromise;
 }
 
+/** 將 Blob 或 DataURL 素材表還原為 LoadedAssets（含濾鏡變體），確保匯入與最近專案不留空白相框。 */
+async function restoreLoadedAssetsFromMap(
+  p: Project,
+  entries: Record<string, Blob | string>,
+): Promise<{ loaded: LoadedAssets; count: number }> {
+  const raw = new Map<string, HTMLImageElement>();
+  const variants = new Map<string, CanvasImageSource>();
+  let count = 0;
+  for (const [name, src] of Object.entries(entries)) {
+    try {
+      const url = typeof src === "string" ? src : URL.createObjectURL(src);
+      if (typeof src !== "string") activeBlobUrls.push(url);
+      const img = await loadImg(url);
+      if (img.decode) await img.decode().catch(() => {});
+      raw.set(name, img);
+      variants.set(name, img);
+      count++;
+    } catch { /* 略過損毀的單張圖 */ }
+  }
+  const loaded: LoadedAssets = { raw, variants };
+  // 還原已套濾鏡的圖片變體
+  for (const b of p.blocks) {
+    if (b.content.type !== "image" && b.content.type !== "video") continue;
+    const sig = filterSig(b.content.media);
+    if (!sig) continue;
+    for (const f of [b.content.media.assetFileName, ...(b.content.media.carouselAssets ?? [])]) {
+      const img = raw.get(f);
+      if (img && !isParamSig(sig)) {
+        try { variants.set(`${f}|${sig}`, filteredCanvas(img, sig, filterAssets)); } catch { /* ignore */ }
+      }
+    }
+  }
+  return { loaded, count };
+}
+
+/** 開啟 IndexedDB 中記憶的瀏覽器最近專案（完整還原全部圖片與排版）。 */
+async function openWebProject(id: string): Promise<void> {
+  await autosaveNow();
+  const saved = await loadWebProject(id);
+  if (!saved) { showToast("找不到這份本機專案", true); return; }
+  const p = decodeProject(saved.project);
+  await ensureProjectFonts(p);
+  origin = { kind: "sample" };
+  currentWebProjId = saved.id;
+  const { loaded, count } = await restoreLoadedAssetsFromMap(p, saved.assets ?? {});
+  show(p, loaded);
+  coverChoice = saved.coverPage ?? null;
+  showToast(count ? `已載入「${p.name}」（還原 ${count} 張照片）` : `已載入「${p.name}」`);
+}
+
+let cancelPendingProjPicker: (() => void) | null = null;
 function openBrowser(): void {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "application/json";
-  input.onchange = async () => {
-    const f = input.files?.[0];
-    if (!f) return;
-    origin = { kind: "sample" };   // 瀏覽器拿不到路徑，存檔一律走下載
-    const p = decodeProject(JSON.parse(await f.text()));
-    await ensureProjectFonts(p);
-    show(p);
+  if (cancelPendingProjPicker) { cancelPendingProjPicker(); cancelPendingProjPicker = null; }
+  const input = $<HTMLInputElement>("#webProjInput");
+  input.value = "";
+  const cleanup = () => {
+    input.removeEventListener("change", onChange);
+    input.removeEventListener("cancel", onCancel);
+    if (cancelPendingProjPicker === cleanup) cancelPendingProjPicker = null;
   };
+  const onCancel = () => cleanup();
+  const onChange = async () => {
+    const f = input.files?.[0];
+    cleanup();
+    input.value = "";
+    if (!f) return;
+    try {
+      showToast(`正在匯入專案：${f.name}…`);
+      const buf = await f.arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+      const isZip = head[0] === 0x50 && head[1] === 0x4B;
+      const isAppleArchive = head[0] === 0x59 && head[1] === 0x41 && head[2] === 0x41; // "YAA"
+      if (isAppleArchive) {
+        showToast("網頁版無法解開 Apple .alignproj；跨裝置請改用「打包專案含素材（.zip）」或「存檔（.susunfilm.json）」", true);
+        return;
+      }
+
+      let rawObj: Record<string, unknown>;
+      const assetEntries: Record<string, Blob | string> = {};
+
+      if (isZip) {
+        const files = await unpackZip(buf);
+        const jsonEntry = files.get("project.json")
+          ?? [...files.entries()].find(([k]) => k.endsWith(".json"))?.[1];
+        if (!jsonEntry) throw new Error("ZIP 專案包內找不到 project.json");
+        rawObj = JSON.parse(new TextDecoder().decode(jsonEntry)) as Record<string, unknown>;
+        for (const [path, data] of files.entries()) {
+          if (path.startsWith("assets/") && !path.endsWith("/")) {
+            const name = path.slice("assets/".length);
+            const mime = /\.png$/i.test(name) ? "image/png" : /\.webp$/i.test(name) ? "image/webp" : "image/jpeg";
+            assetEntries[name] = new Blob([new Uint8Array(data)], { type: mime });
+          }
+        }
+      } else {
+        const text = new TextDecoder().decode(buf);
+        rawObj = JSON.parse(text) as Record<string, unknown>;
+        const embedded = rawObj._susunAssets;
+        if (embedded && typeof embedded === "object") {
+          for (const [k, v] of Object.entries(embedded as Record<string, unknown>)) {
+            if (typeof v === "string" && v.startsWith("data:")) assetEntries[k] = v;
+          }
+        }
+      }
+
+      const p = decodeProject(rawObj);
+      await ensureProjectFonts(p);
+      origin = { kind: "sample" };
+      currentWebProjId = `web-${newId()}`;
+      const { loaded, count } = await restoreLoadedAssetsFromMap(p, assetEntries);
+      show(p, loaded);
+      await persistWebProject().catch(() => {});
+      showToast(count
+        ? `已匯入「${p.name}」（含 ${count} 張照片並記憶至最近專案）`
+        : `已匯入「${p.name}」（此檔不含內嵌照片素材）`);
+    } catch (e) {
+      showToast(__f("開啟失敗：{msg}", { msg: (e as Error).message ?? e }), true);
+    }
+  };
+  cancelPendingProjPicker = cleanup;
+  input.addEventListener("change", onChange);
+  input.addEventListener("cancel", onCancel);
   input.click();
 }
 
@@ -2238,7 +2489,7 @@ $<HTMLButtonElement>("#fileBtn").addEventListener("click", (e) => {
     "-",
     { label: __("匯出範本（不含素材）"), run: press("#exporttpl"),
       icon: mi('<rect x="3.5" y="4" width="13" height="12" rx="1.6"/><path d="M3.5 8h13"/><path d="M8 16V8"/>') },
-    { label: __("打包 .alignproj（含素材，iPad 可開）"), run: press("#exportpack"),
+    { label: inApp ? __("打包 .alignproj（含素材，iPad 可開）") : __("打包專案含素材（.zip，跨裝置可開）"), run: press("#exportpack"),
       icon: mi('<path d="M3.5 7.5l6.5-3 6.5 3v7l-6.5 3-6.5-3z"/><path d="M3.5 7.5l6.5 3 6.5-3"/><path d="M10 10.5v6"/>') },
   ], { x: r.left, y: r.bottom + 8 });
 });
@@ -2762,6 +3013,49 @@ function renderHome(): void {
   renderSusunTemplates();
   const grid = $<HTMLDivElement>("#recentgrid");
   grid.replaceChildren();
+  if (!inApp) {
+    void listWebProjects().then((webList) => {
+      grid.replaceChildren();
+      if (!webList.length) {
+        const p = document.createElement("div");
+        p.className = "empty";
+        p.textContent = __("還沒有最近專案。從上方任一範本開始編輯，系統會自動幫你記憶在這裡！");
+        grid.append(p);
+        return;
+      }
+      for (const r of webList) {
+        const card = document.createElement("div");
+        card.className = "recent";
+        const shot = document.createElement("div");
+        shot.className = "shot";
+        if (r.thumb) {
+          const img = document.createElement("img");
+          img.src = r.thumb;
+          shot.append(img);
+        } else {
+          shot.innerHTML = '<svg width="26" height="26" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3.4 13.6l3.8-2.9 3.4 2.5 2.4-1.7 3.6 2.5"/></svg>';
+        }
+        const nm = document.createElement("div");
+        nm.className = "nm"; nm.textContent = r.name;
+        const pt = document.createElement("div");
+        pt.className = "pt";
+        pt.textContent = `${timeAgo(r.updatedAt)} · 本機已記憶`;
+        const rm = document.createElement("button");
+        rm.className = "rm"; rm.title = __("從清單移除");
+        rm.innerHTML = '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
+        rm.addEventListener("click", (e) => {
+          e.stopPropagation();
+          void deleteWebProject(r.id).then(() => renderHome());
+        });
+        card.append(shot, nm, pt, rm);
+        card.addEventListener("click", () => {
+          void openWebProject(r.id).catch((x) => { showToast(__f("開不起來：{msg}", { msg: x.message ?? x }), true); });
+        });
+        grid.append(card);
+      }
+    });
+    return;
+  }
   const list = recents();
   if (!list.length) {
     const p = document.createElement("div");
@@ -2815,9 +3109,17 @@ function closeHome(): void { home.classList.remove("on"); }
 // 新專案先不關首頁：取消建立就回到首頁，建立成功 show() 會自己關
 $<HTMLButtonElement>("#homeNew").addEventListener("click", () => openNewSheet());
 $<HTMLButtonElement>("#homeOpen").addEventListener("click", () => $<HTMLButtonElement>("#open").click());
-// 頂列回首頁：先把目前專案的縮圖刷成最新（也順便把它排到清單最上面），Esc 可回編輯
-$<HTMLButtonElement>("#homeBtn").addEventListener("click", () => { rememberRecent(); showHome(); });
-$<HTMLButtonElement>("#brandHomeBtn").addEventListener("click", () => { rememberRecent(); showHome(); });
+// 頂列回首頁：先把目前專案的縮圖與素材記住（網頁版存入 IndexedDB、桌面版記進 recents），Esc 可回編輯
+const goHomeSaving = () => {
+  if (!inApp && current && (committed !== savedState || currentWebProjId)) {
+    void persistWebProject().catch(() => {}).finally(() => showHome());
+  } else {
+    rememberRecent();
+    showHome();
+  }
+};
+$<HTMLButtonElement>("#homeBtn").addEventListener("click", goHomeSaving);
+$<HTMLButtonElement>("#brandHomeBtn").addEventListener("click", goHomeSaving);
 for (const a of home.querySelectorAll<HTMLAnchorElement>("[data-sample]")) {
   a.addEventListener("click", () => { void openSample(a.dataset.sample!); });
 }
@@ -2873,9 +3175,10 @@ $<HTMLButtonElement>("#newok").addEventListener("click", async () => {
   );
   p.canvasWidth = w; p.pageHeight = h;
   origin = { kind: "sample" };   // 還沒落地——⌘S 會走「另存」
+  currentWebProjId = null;
   closeNewSheet();
   show(p, undefined, undefined);
-  meta.textContent = __("新專案：⌘S 存檔之後才能匯入素材");
+  showToast(inApp ? __("新專案：⌘S 存檔之後才能匯入素材") : "已建立新專案，點上方相片或文字即可開始創作！");
 });
 
 /** 匯出輕量範本：一份沒有 assets 的 .alignproj，圖片位置全成空欄位框。
@@ -2919,30 +3222,77 @@ function packageFiles(p: Project): Set<string> {
  *  流程全用既有 Rust 指令：暫存夾 → project.json＋assets 逐檔複製 → pack。 */
 async function exportPackage(): Promise<void> {
   if (!current) return;
-  if (!inApp) { meta.textContent = __("打包要在 App 內用"); return; }
-  if (origin.kind === "sample") { meta.textContent = __("先 ⌘S 存檔，素材才有著落"); return; }
+  if (!inApp) {
+    showToast("正在打包專案與照片素材…");
+    const safeName = (current.name || "susunfilm").replace(/[\\/:*?"<>|]/g, "_");
+    const blobs = await collectProjectImageBlobs(current);
+    const enc = new TextEncoder();
+    const entries: { name: string; data: Uint8Array }[] = [
+      { name: "project.json", data: enc.encode(JSON.stringify(encodeProject(current), null, 2)) },
+    ];
+    let imgCount = 0;
+    for (const [name, blob] of Object.entries(blobs)) {
+      entries.push({ name: `assets/${name}`, data: new Uint8Array(await blob.arrayBuffer()) });
+      imgCount++;
+    }
+    const zipBlob = packZip(entries);
+    const zipName = `${safeName}.susunfilm.zip`;
+    if (isTouchIOSDevice() && typeof navigator.share === "function") {
+      try {
+        const file = new File([zipBlob], zipName, { type: "application/zip" });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: zipName });
+          showToast(`已打包 ${zipName}（含 ${imgCount} 張照片素材）`);
+          return;
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+      }
+    }
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement("a");
+    a.href = url; a.download = zipName; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await persistWebProject().catch(() => {});
+    showToast(`已打包專案包：${zipName}（含 ${imgCount} 張素材，跨裝置可開）`);
+    return;
+  }
   const dest = await saveDialog({
     defaultPath: inDir("export", `${current.name}.alignproj`),
     filters: [{ name: __("ALIGN 專案包"), extensions: ["alignproj"] }],
   });
   if (typeof dest !== "string") return;
   rememberDir("export", dest);
-  meta.textContent = __("打包中…");
+  showToast(__("打包中…"));
   const tmp = await invoke<string>("make_temp_dir");
   await invoke("save_text", { path: `${tmp}/project.json`,
                               contents: JSON.stringify(encodeProject(current), null, 2) });
   const srcDir = origin.kind === "alignproj" ? `${origin.root}/assets`
-                                             : `${origin.path.replace(/\/[^/]*$/, "")}/assets`;
+               : origin.kind === "json" ? `${origin.path.replace(/\/[^/]*$/, "")}/assets`
+               : null;
   let missing = 0;
   for (const f of packageFiles(current)) {
-    // 缺檔不擋整包：本來就會畫佔位框，帶得走的先帶走
-    await invoke("copy_asset_as", { src: `${srcDir}/${f}`, destDir: `${tmp}/assets`, name: f })
-      .catch(() => { missing++; });
+    if (srcDir) {
+      const ok = await invoke("copy_asset_as", { src: `${srcDir}/${f}`, destDir: `${tmp}/assets`, name: f })
+        .then(() => true).catch(() => false);
+      if (ok) continue;
+    }
+    // 範本尚未落地時，直接把記憶體裡的原圖寫進 assets/，不必先強制另存
+    const img = assets.raw.get(f);
+    if (img) {
+      try {
+        const b = await imageToBlob(img, f);
+        const dataUrl = await blobToDataUrl(b);
+        await invoke("save_png", { path: `${tmp}/assets/${f}`, data: dataUrl.split(",")[1] ?? "" });
+        continue;
+      } catch { /* fallback to missing */ }
+    }
+    missing++;
   }
   await invoke("pack_alignproj", { dir: tmp, dest });
-  meta.textContent = missing
+  showToast(missing
     ? __f("已打包　{file}（{n} 個素材缺檔，開起來是空框）", { file: baseName(dest), n: missing })
-    : __f("已打包　{file}——iPad 檔案 App 點開即可匯入", { file: baseName(dest) });
+    : __f("已打包　{file}——iPad 檔案 App 點開即可匯入", { file: baseName(dest) }));
 }
 
 // ── 匯出 ──────────────────────────────────────────────────────────────
@@ -4143,14 +4493,27 @@ async function saveProject(): Promise<void> {
   const wrote = snapshot();
   const json = JSON.stringify(encodeProject(current), null, 2);
   if (!inApp) {
-    // 瀏覽器：下載專案 JSON 檔（下次可用 ⌘O 重新開啟）
+    // 瀏覽器：將專案 JSON ＋ 所有照片素材一併自包含打包進 .susunfilm.json（匯入不留空白！）
+    // 同時同步記憶到本機 IndexedDB「最近專案」
+    showToast("正在打包專案與照片素材…");
     const safeName = (current.name || "susunfilm").replace(/[\\/:*?"<>|]/g, "_");
-    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    const blobs = await collectProjectImageBlobs(current);
+    const embedded: Record<string, string> = {};
+    let imgCount = 0;
+    for (const [name, blob] of Object.entries(blobs)) {
+      embedded[name] = await blobToDataUrl(blob);
+      imgCount++;
+    }
+    const payload = JSON.stringify({ ...(encodeProject(current) as Record<string, unknown>), _susunAssets: embedded });
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = `${safeName}.susunfilm.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    savedState = wrote; updateDirty();
-    meta.textContent = `已下載專案檔：${safeName}.susunfilm.json`;
+    await persistWebProject().catch(() => {});
+    savedState = wrote; updateDirty(false);
+    showToast(imgCount
+      ? `已存檔（含 ${imgCount} 張照片）並記住到最近專案`
+      : `已下載專案檔：${safeName}.susunfilm.json`);
     return;
   }
   if (origin.kind === "json") {
@@ -4269,6 +4632,21 @@ $<HTMLButtonElement>("#gearBtn").addEventListener("click", (e) => {
     "-",
     // 字體商店：47 套開放授權可商用字（選集致敬壹加壹 What'Sub），下載進
     // IndexedDB、不裝進系統。裝／移除後重畫選單（字型下拉每次 rebuild 都重讀目錄）。
+    { label: __("匯入自訂字體（.ttf / .otf）"), icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15L8.2 5h.8L13 15M5.6 11.5h5.6"/><path d="M16 5v6M13 8h6"/></svg>', run: () => {
+      void inspectorImportFont().then((f) => {
+        if (!f || !current) return;
+        const sel = editor.getSelected();
+        if (sel && !sel.locked && (sel.content.type === "text" || sel.content.type === "textFlow")) {
+          sel.content.text.fontName = f.value;
+          autoFitText(measureCtx, current);
+          editor.refresh();
+          scheduleThumbs();
+          commit("font");
+          showToast(`已套用自訂字體：${f.label}`);
+        }
+        inspector.show(current, editor.getSelected());
+      });
+    } },
     { label: __("字體商店"), icon: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15L8.2 5h.8L13 15M5.6 11.5h5.6"/><path d="M14 15c1.6 0 2.5-.9 2.5-2.3V9.4c0-.9-.7-1.4-1.7-1.4-.8 0-1.4.3-1.8.8"/></svg>', run: () => {
       openFontStore(() => { inspector.show(current, editor.getSelected()); });
     } },
@@ -4849,6 +5227,12 @@ function handleNativeMenu(id: string): void {
       registerSystemFonts(sys);
       await Promise.all(user.map(async (f) => (f.path ? registerUserFont(f, await localUrl(f.path)) : false)));
     } catch { /* 字型枚舉失敗不擋開機——選單就只剩內建 */ }
+  } else {
+    // 瀏覽器／手機：還原使用者透過「匯入自訂字體」永久存入 IndexedDB 的字型檔
+    try {
+      const savedFonts = await listWebFonts();
+      await Promise.all(savedFonts.map((f) => registerUserFontBuffer({ label: f.label, ps: f.ps }, f.data)));
+    } catch { /* 無痕模式或 IndexedDB 不可用時安靜跳過 */ }
   }
   // ?sample=… ＝載入指定樣本（驗證用；_probe 是帶真影片的探針專案）
   const q = new URLSearchParams(location.search);

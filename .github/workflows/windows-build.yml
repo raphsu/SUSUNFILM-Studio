@@ -35,18 +35,29 @@ jobs:
 
       - run: npx tauri build --bundles nsis
 
-      - name: Prepare Windows installer filename
+      - name: Prepare Windows installer and portable ZIP
         shell: pwsh
         run: |
           $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
           if (-not $exe) { throw "NSIS installer not found" }
           Copy-Item $exe.FullName "SUSUNFILM-Studio-windows-x64-setup.exe"
-          Get-Item "SUSUNFILM-Studio-windows-x64-setup.exe" | Format-List Name, Length
+
+          # 同步產出免安裝綠色版 .zip（解壓直接雙擊啟動，避開安裝程式權限或誤擋）
+          $portDir = "portable-staging/SUSUNFILM-Studio-Windows"
+          New-Item -ItemType Directory -Force -Path $portDir | Out-Null
+          Copy-Item "src-tauri/target/release/susunfilm-studio.exe" "$portDir/SUSUNFILM Studio.exe"
+          Get-ChildItem "src-tauri/target/release/*.dll" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName $portDir
+          }
+          Compress-Archive -Path "$portDir/*" -DestinationPath "SUSUNFILM-Studio-windows-x64-portable.zip" -Force
+          Get-Item "SUSUNFILM-Studio-windows-x64-setup.exe","SUSUNFILM-Studio-windows-x64-portable.zip" | Format-List Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
           name: SUSUNFILM-Studio-windows-x64-installer
-          path: SUSUNFILM-Studio-windows-x64-setup.exe
+          path: |
+            SUSUNFILM-Studio-windows-x64-setup.exe
+            SUSUNFILM-Studio-windows-x64-portable.zip
           if-no-files-found: error
 
       - name: Publish to GitHub Release
@@ -58,9 +69,9 @@ jobs:
           $tag = if ("${{ inputs.release_tag }}" -ne "") { "${{ inputs.release_tag }}" } else { "${{ github.ref_name }}" }
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag "SUSUNFILM-Studio-windows-x64-setup.exe" --clobber
+            gh release upload $tag "SUSUNFILM-Studio-windows-x64-setup.exe" "SUSUNFILM-Studio-windows-x64-portable.zip" --clobber
           } else {
-            gh release create $tag "SUSUNFILM-Studio-windows-x64-setup.exe" `
+            gh release create $tag "SUSUNFILM-Studio-windows-x64-setup.exe" "SUSUNFILM-Studio-windows-x64-portable.zip" `
               --title "SUSUNFILM Studio $tag" `
-              --notes "SUSUNFILM Studio（蘇珊日常排版工作檯）Windows 10/11 64 位元安裝檔（NSIS）。首次安裝若出現 Windows SmartScreen 提示，請點「其他資訊」→「仍要執行」。"
+              --notes "SUSUNFILM Studio（蘇珊日常排版工作檯）Windows 10/11 64 位元安裝檔（免管理員權限 NSIS）與免安裝綠色版 .zip。首次開啟若出現 Windows SmartScreen 提示，請點「其他資訊」→「仍要執行」。"
           }

@@ -165,7 +165,26 @@ export async function registerUserFont(f: DynamicFont, url: string): Promise<boo
     return false;
   }
   DYNAMIC_CSS.set(f.ps, `"${f.ps}"`);
-  fontCatalog.custom.push({ label: f.label, value: f.ps });
+  if (!fontCatalog.custom.some((x) => x.value === f.ps)) {
+    fontCatalog.custom.push({ label: f.label, value: f.ps });
+  }
+  return true;
+}
+
+/** 瀏覽器／行動端匯入字型檔（直接吃 ArrayBuffer，免本機路徑與伺服器，並存入自訂字體目錄）。 */
+export async function registerUserFontBuffer(f: { label: string; ps: string }, data: ArrayBuffer): Promise<boolean> {
+  if (DYNAMIC_CSS.has(f.ps) || FILES[f.ps]) return true;
+  try {
+    const face = new FontFace(f.ps, data.slice(0));
+    await face.load();
+    document.fonts.add(face);
+  } catch {
+    return false;
+  }
+  DYNAMIC_CSS.set(f.ps, `"${f.ps}"`);
+  if (!fontCatalog.custom.some((x) => x.value === f.ps)) {
+    fontCatalog.custom.push({ label: f.label, value: f.ps });
+  }
   return true;
 }
 
